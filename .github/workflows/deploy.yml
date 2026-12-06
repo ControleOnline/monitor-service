@@ -1,0 +1,99 @@
+name: Deploy monitors (FTP)
+
+# Merge into master (RC promoted) publishes every monitor; manual runs are simulated by default.
+# Each monitor is an independent host: one failing does not stop the others.
+# Secrets per monitor (registered by the owner, never in code): <PREFIX>_FTP_HOST, <PREFIX>_FTP_USER,
+# <PREFIX>_FTP_PASSWORD and optional <PREFIX>_FTP_PORT. Variables: <PREFIX>_FTP_DIR and <PREFIX>_URL.
+on:
+  push:
+    branches: [master]
+    paths-ignore: ['docs/**', '.release/**', '**.md']
+  workflow_dispatch:
+    inputs:
+      monitor:
+        description: 'Monitor'
+        type: choice
+        options: [all, c3po, r2d2]
+        default: all
+      dry_run:
+        description: 'Simular (lista o que seria enviado, não envia nada)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: c3po
+            prefix: C3PO
+          - name: r2d2
+            prefix: R2D2
+    concurrency:
+      group: deploy-${{ matrix.name }}
+      cancel-in-progress: false
+    env:
+      FTP_HOST: ${{ secrets[format('{0}_FTP_HOST', matrix.prefix)] }}
+      FTP_USER: ${{ secrets[format('{0}_FTP_USER', matrix.prefix)] }}
+      FTP_PASSWORD: ${{ secrets[format('{0}_FTP_PASSWORD', matrix.prefix)] }}
+      FTP_PORT: ${{ secrets[format('{0}_FTP_PORT', matrix.prefix)] }}
+      FTP_DIR: ${{ vars[format('{0}_FTP_DIR', matrix.prefix)] }}
+      MONITOR_URL: ${{ vars[format('{0}_URL', matrix.prefix)] }}
+      SELECTED: ${{ github.event_name != 'workflow_dispatch' || inputs.monitor == 'all' || inputs.monitor == matrix.name }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ "$SELECTED" != "true" ]; then echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          missing=""
+          for v in FTP_HOST FTP_USER FTP_PASSWORD FTP_DIR MONITOR_URL; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::${{ matrix.name }} not configured (missing:$missing). See the Deploy page of the wiki."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.run == 'true'
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.cfg.outputs.run == 'true'
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install lftp
+        if: steps.cfg.outputs.run == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Build (composer install --no-dev)
+        if: steps.cfg.outputs.run == 'true'
+        run: bash scripts/ftp-deploy.sh build
+
+      - name: Upload changed files
+        if: steps.cfg.outputs.run == 'true'
+        run: bash scripts/ftp-deploy.sh deploy
+
+      - name: Smoke test /health
+        if: steps.cfg.outputs.run == 'true' && env.DRY_RUN != 'true'
+        run: |
+          expected=$(tr -d '[:space:]' < VERSION)
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -fsS --max-time 20 "${MONITOR_URL%/}/health" || true)
+            if echo "$body" | grep -q "\"version\":\"$expected\""; then echo "Health OK ($expected)"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::${MONITOR_URL%/}/health did not report version $expected"
+          exit 1
