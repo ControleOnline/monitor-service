@@ -1,0 +1,11 @@
+# Two DBAL connections:
+# - default: the monitor's own MySQL (admin data). This user may write.
+# - readonly: used by the monitor cycle to read data. Point it to a SELECT-only user.
+doctrine:
+    dbal:
+        default_connection: default
+        connections:
+            default:
+                url: '%env(resolve:DATABASE_URL)%'
+            readonly:
+                url: '%env(resolve:DATABASE_READONLY_URL)%'
