@@ -1,0 +1,12 @@
+# Only used when the domain's document root is the project folder instead of public/ (some shared hosts do not
+# let you choose). Everything is served from public/; .env*, var/, config/ and vendor/ stay unreachable.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .+
+    RewriteRule ^ - [E=HTTP_AUTHORIZATION:%0]
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>
