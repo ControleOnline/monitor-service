@@ -20,6 +20,7 @@
                 <td>{% if company.active %}<span class="badge ok">Ativa</span>{% else %}<span class="badge bad">Desativada</span>{% endif %}</td>
                 <td>
                     <a href="{{ path('admin_company_edit', {id: company.id}) }}">Editar</a>
+                    <a href="{{ path('admin_client_settings', {id: company.id}) }}">Configurar</a>
                     <form method="post" action="{{ path('admin_company_toggle', {id: company.id}) }}" style="display:inline">
                         <input type="hidden" name="_token" value="{{ csrf_token('toggle-company-' ~ company.id) }}">
                         <button type="submit" class="secondary">{{ company.active ? 'Desativar' : 'Reativar' }}</button>
