@@ -55,6 +55,15 @@ final class StaleCache
         return $value;
     }
 
+    /** Stores a freshly read value (e.g. after an explicit connection test). */
+    public function put(string $key, mixed $value): void
+    {
+        $item = $this->pool->getItem($this->normalize($key));
+        $item->set(['storedAt' => time(), 'value' => $value]);
+        $this->pool->save($item);
+        unset($this->errors[$key]);
+    }
+
     public function storedAt(string $key): ?int
     {
         $item = $this->pool->getItem($this->normalize($key));

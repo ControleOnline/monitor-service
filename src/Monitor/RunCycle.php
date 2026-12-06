@@ -3,6 +3,7 @@
 namespace App\Monitor;
 
 use App\ClientConfig\ClientConfigStore;
+use App\ClientDatabase\ClientServerCatalog;
 use App\Version;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -15,6 +16,7 @@ final class RunCycle
     public function __construct(
         private readonly Catalog $catalog,
         private readonly ClientConfigStore $clients,
+        private readonly ClientServerCatalog $servers,
         private readonly Version $version,
         #[Autowire(env: 'MONITOR_NAME')]
         private readonly string $monitorName,
@@ -31,6 +33,7 @@ final class RunCycle
 
         $clients = $this->clients->all();
         $catalog = $this->catalog->load();
+        $databaseServices = $this->servers->all();
         $entries = array_sum(array_map('count', $catalog));
 
         return [
@@ -44,6 +47,7 @@ final class RunCycle
             'monitors' => array_sum(array_map(static fn (array $c) => count($c['monitors']), $clients['clients'])),
             'configErrors' => $clients['errors'],
             'catalogEntries' => $entries,
+            'databaseServices' => array_sum(array_map('count', $databaseServices)),
             'checked' => 0,
             'sourceErrors' => $this->catalog->errors(),
         ];
