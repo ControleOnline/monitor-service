@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ user.id ? 'Editar usuário' : 'Novo usuário' }}{% endblock %}
+{% block body %}
+<div class="card narrow" style="max-width:560px">
+    <h1>{{ user.id ? 'Editar usuário' : 'Novo usuário' }}</h1>
+    {% if not app.user.superAdmin %}<p class="muted">Empresa: {{ app.user.company.name }}</p>{% endif %}
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+        {{ form_rest(form) }}
+        <p><button type="submit">Salvar</button> <a class="btn secondary" href="{{ path('admin_user_index') }}">Cancelar</a></p>
+    {{ form_end(form) }}
+</div>
+{% endblock %}

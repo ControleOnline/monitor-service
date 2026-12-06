@@ -1,0 +1,7 @@
+{% if pager.pages > 1 %}
+<nav class="pagination" aria-label="Paginação">
+    {% if pager.page > 1 %}<a class="btn secondary" href="{{ path(app.request.attributes.get('_route'), {q: q, page: pager.page - 1}) }}">Anterior</a>{% endif %}
+    <span class="muted">Página {{ pager.page }} de {{ pager.pages }} ({{ pager.total }} itens)</span>
+    {% if pager.page < pager.pages %}<a class="btn secondary" href="{{ path(app.request.attributes.get('_route'), {q: q, page: pager.page + 1}) }}">Próxima</a>{% endif %}
+</nav>
+{% endif %}
