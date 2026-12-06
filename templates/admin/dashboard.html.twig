@@ -1,0 +1,11 @@
+{% extends 'base.html.twig' %}
+{% block title %}Início{% endblock %}
+{% block body %}
+<div class="card">
+    <h1>Olá, {{ app.user.name }}</h1>
+    <p class="muted">
+        {% if app.user.superAdmin %}Super-admin: acesso a todas as empresas.
+        {% else %}Empresa: {{ app.user.company.name }}{% endif %}
+    </p>
+</div>
+{% endblock %}
