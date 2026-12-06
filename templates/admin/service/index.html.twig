@@ -1,0 +1,25 @@
+{% extends 'base.html.twig' %}
+{% block title %}Serviços · {{ company.name }}{% endblock %}
+{% set sources = {manual: 'Arquivo', sdk: 'SDK', database: 'Banco do cliente'} %}
+{% block body %}
+<div class="card">
+    <h1>Serviços · {{ company.name }}</h1>
+    {% if services is empty %}
+        <p class="empty">Nenhum serviço checado ainda. Cadastre monitores, instale o SDK ou configure o banco do cliente.</p>
+    {% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Status</th><th>Serviço</th><th>Origem</th><th>Último check</th><th>Resposta</th><th>Desde</th></tr></thead>
+        <tbody>{% for id, s in services %}
+            <tr>
+                <td>{% include 'admin/service/_status.html.twig' with {status: s.status} %}</td>
+                <td><a href="{{ path('admin_service_show', {id: company.id, serviceId: id}) }}">{{ s.target.name }}</a><br><small class="muted">{{ s.target.url }}</small></td>
+                <td>{{ sources[s.target.source] ?? s.target.source }}</td>
+                <td>{{ s.last_check_at ? s.last_check_at|date('d/m H:i:s') : '—' }}</td>
+                <td>{% if s.last_result is defined %}{{ s.last_result.http_status ?? '—' }} · {{ s.last_result.response_ms }} ms{% if s.last_result.error is defined %}<br><small class="muted">{{ s.last_result.error }}</small>{% endif %}{% endif %}</td>
+                <td>{{ s.since ? s.since|date('d/m H:i') : '—' }}</td>
+            </tr>
+        {% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+</div>
+{% endblock %}

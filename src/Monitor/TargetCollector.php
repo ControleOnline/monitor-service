@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Monitor;
+
+use App\ClientDatabase\ClientServerCatalog;
+
+/**
+ * Gathers every target of every client from the three sources: the client file (manual monitors),
+ * SDK registrations and the client database (cached). Disabled monitors are skipped.
+ */
+final class TargetCollector
+{
+    public function __construct(
+        private readonly RegistrationStore $registrations,
+        private readonly ClientServerCatalog $servers,
+    ) {
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $clients validated client configs keyed by slug
+     * @return array<string, Target> keyed by Target::key()
+     */
+    public function collect(array $clients): array
+    {
+        $targets = [];
+        $fromDatabase = $this->servers->all();
+
+        foreach ($clients as $slug => $config) {
+            foreach ($config['monitors'] as $m) {
+                if (!$m['enabled']) {
+                    continue;
+                }
+                $this->add($targets, new Target($slug, $m['id'], $m['name'] ?: $m['id'], $m['url'], $m['source'], $m['method'], $m['timeout'], $m['expected_status'], $m['min_interval'], $m['contract']));
+            }
+            foreach ($this->registrations->forClient($slug) as $r) {
+                $this->add($targets, new Target($slug, $r['id'], $r['name'], $r['url'], 'sdk', contract: true));
+            }
+            foreach ($fromDatabase[$slug] ?? [] as $s) {
+                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', contract: str_ends_with(rtrim($s['url'], '/'), '/health')));
+            }
+        }
+
+        return $targets;
+    }
+
+    /** @param array<string, Target> $targets */
+    private function add(array &$targets, Target $target): void
+    {
+        // The first source wins when the same id appears twice (file > SDK > database).
+        $targets[$target->key()] ??= $target;
+    }
+}

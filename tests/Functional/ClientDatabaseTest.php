@@ -24,7 +24,7 @@ final class ClientDatabaseTest extends WebTestCase
         $this->client->disableReboot();
         $this->resetDatabase();
         $projectDir = static::getContainer()->getParameter('kernel.project_dir');
-        (new Filesystem())->remove($projectDir . '/var/monitor/cache');
+        (new Filesystem())->remove([$projectDir . '/var/monitor/cache', $projectDir . '/var/test-clients', $projectDir . '/var/test-monitor']);
         FakeClientConnectionFactory::seed($projectDir . '/var/test-client.db');
     }
 
@@ -65,7 +65,7 @@ final class ClientDatabaseTest extends WebTestCase
         $this->createDatabase($acme);
 
         $summary = $this->runMonitor();
-        self::assertSame(1, $summary['databaseServices']);
+        self::assertSame(1, $summary['services']);
         $connections = FakeClientConnectionFactory::$connections;
 
         // Within the TTL the client database is not queried again.
@@ -81,7 +81,7 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $body = (string) $this->client->getResponse()->getContent();
         $summary = json_decode($body, true);
-        self::assertSame(1, $summary['databaseServices']);
+        self::assertSame(1, $summary['services']);
         self::assertArrayHasKey('servers.acme', $summary['sourceErrors']);
         self::assertStringNotContainsString('super-secret', $body);
         self::assertStringNotContainsString('secret-user', $body);

@@ -8,6 +8,7 @@ use App\ClientConfig\SecretBox;
 use App\Entity\Company;
 use App\Form\AiWebhookType;
 use App\Form\ChannelType;
+use App\Monitor\RegistrationStore;
 use App\Security\Voter\CompanyVoter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
@@ -30,12 +31,15 @@ final class ClientSettingsController extends AbstractController
         'channels' => ['form' => ChannelType::class, 'secrets' => ['bot_token', 'api_key'], 'label' => 'Canal'],
     ];
 
-    public function __construct(private readonly ClientConfigStore $store, private readonly SecretBox $box)
-    {
+    public function __construct(
+        private readonly ClientConfigStore $store,
+        private readonly SecretBox $box,
+        private readonly RegistrationStore $registrations,
+    ) {
     }
 
     #[Route('/settings', name: 'admin_client_settings', methods: ['GET'])]
-    public function index(Company $company): Response
+    public function index(Request $request, Company $company): Response
     {
         [$config, $error] = $this->config($company);
 
@@ -45,7 +49,40 @@ final class ClientSettingsController extends AbstractController
             'error' => $error,
             'file' => $company->getSlug() . '.yaml',
             'encryption_ready' => $this->box->isConfigured(),
+            'registrations' => $this->registrations->forClient($company->getSlug()),
+            // Shown only once, right after it was generated.
+            'new_token' => $request->getSession()->getFlashBag()->get('registration_token')[0] ?? null,
         ]);
+    }
+
+    /** Generates a new SDK registration token; only its sha256 hash is kept in the client file. */
+    #[Route('/registration-token', name: 'admin_client_registration_token', methods: ['POST'])]
+    public function registrationToken(Request $request, Company $company): Response
+    {
+        if (!$this->isCsrfTokenValid('registration-token-' . $company->getId(), (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+        [$config, $error] = $this->config($company);
+        if (null === $error) {
+            $token = bin2hex(random_bytes(32));
+            $config['registration']['token_hash'] = 'sha256:' . hash('sha256', $token);
+            $this->store->save($company->getSlug(), $config);
+            $request->getSession()->getFlashBag()->add('registration_token', $token);
+        }
+
+        return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
+    }
+
+    #[Route('/registrations/{serviceId}/delete', name: 'admin_client_registration_delete', requirements: ['serviceId' => 'sdk-[a-f0-9]{12}'], methods: ['POST'])]
+    public function deleteRegistration(Request $request, Company $company, string $serviceId): Response
+    {
+        if (!$this->isCsrfTokenValid('delete-registration-' . $serviceId, (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+        $this->registrations->remove($company->getSlug(), $serviceId);
+        $this->addFlash('success', 'Registro removido. Se o SDK continuar ativo, ele se registra de novo.');
+
+        return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
     }
 
     #[Route('/{section}/new', name: 'admin_client_item_new', requirements: ['section' => 'ais|channels'], methods: ['GET', 'POST'])]
