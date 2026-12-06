@@ -38,7 +38,20 @@ services:
         factory: ['App\Monitor\LockFactoryBuilder', 'create']
         arguments: ['%kernel.project_dir%/var/monitor/lock']
 
-    # Guzzle handler used by the checker (replaced by a fake in tests).
+    # Alert rate limiter state (Symfony RateLimiter), on disk.
+    monitor.ratelimit_cache:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: 'ratelimit'
+            $defaultLifetime: 0
+            $directory: '%kernel.project_dir%/var/monitor/ratelimit'
+
+    # Alerts and AI webhooks run right after the checks of /monitor/run.
+    App\Monitor\RunCycle:
+        calls:
+            - afterChecks: ['@App\Alert\AlertDispatcher']
+
+    # Guzzle handler used by the checker, the Telegram sender and the AI webhook (replaced by a fake in tests).
     monitor.http_handler:
         class: GuzzleHttp\HandlerStack
         factory: ['GuzzleHttp\HandlerStack', 'create']
@@ -51,3 +64,5 @@ when@test:
         monitor.http_handler:
             class: App\Tests\Support\FakeHttpHandler
             public: true
+        App\Alert\Channel\WhatsAppGateway:
+            class: App\Tests\Support\FakeWhatsAppGateway
