@@ -6,7 +6,9 @@
 {% if is_granted('ROLE_COMPANY_ADMIN') %}
     <a href="{{ path('admin_user_index') }}" class="{{ route starts with 'admin_user' ? 'active' }}">UsuÃ¡rios</a>
 {% endif %}
-{% block nav_extra %}{% endblock %}
+{% if not app.user.superAdmin and is_granted('COMPANY_MANAGE', app.user.company) %}
+    <a href="{{ path('admin_client_settings', {id: app.user.company.id}) }}" class="{{ route starts with 'admin_client' ? 'active' }}">Configurações</a>
+{% endif %}
 <span class="muted">{{ app.user.name }}</span>
 <form method="post" action="{{ path('logout') }}" style="display:inline">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">

@@ -1,0 +1,48 @@
+{% extends 'base.html.twig' %}
+{% block title %}Configurações · {{ company.name }}{% endblock %}
+{% set channel_labels = {whatsapp: 'WhatsApp', email: 'E-mail', telegram: 'Telegram'} %}
+{% block body %}
+<div class="card">
+    <h1>Configurações · {{ company.name }}</h1>
+    <p class="muted">Arquivo do cliente: <code>config/clients/{{ file }}</code>. As mudanças valem na próxima execução do monitor.</p>
+    {% if error %}<div class="flash error">Arquivo inválido: {{ error }}</div>{% endif %}
+    {% if not encryption_ready %}<div class="flash error">MONITOR_SECRET_KEY não configurada no servidor: não é possível salvar segredos.</div>{% endif %}
+</div>
+
+<div class="card">
+    <div class="toolbar"><h1>IAs acionadas na queda</h1><a class="btn" href="{{ path('admin_client_item_new', {id: company.id, section: 'ais'}) }}">Nova IA</a></div>
+    {% if config.ais is empty %}<p class="empty">Nenhuma IA cadastrada.</p>{% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Identificador</th><th>Nome</th><th>Webhook</th><th>Situação</th><th></th></tr></thead>
+        <tbody>{% for ai in config.ais %}
+        <tr>
+            <td><code>{{ ai.id }}</code></td><td>{{ ai.name }}</td><td>{{ ai.webhook_url }}</td>
+            <td>{% if ai.enabled %}<span class="badge ok">Ativa</span>{% else %}<span class="badge bad">Inativa</span>{% endif %}</td>
+            <td>{% include 'admin/settings/_actions.html.twig' with {section: 'ais', item: ai} %}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>{% endif %}
+</div>
+
+<div class="card">
+    <div class="toolbar"><h1>Canais de alerta</h1><a class="btn" href="{{ path('admin_client_item_new', {id: company.id, section: 'channels'}) }}">Novo canal</a></div>
+    {% if config.channels is empty %}<p class="empty">Nenhum canal cadastrado.</p>{% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Identificador</th><th>Tipo</th><th>Destinatários</th><th>Situação</th><th></th></tr></thead>
+        <tbody>{% for channel in config.channels %}
+        <tr>
+            <td><code>{{ channel.id }}</code> {{ channel.name }}</td><td>{{ channel_labels[channel.type] }}</td><td>{{ channel.recipients|join(', ') }}</td>
+            <td>{% if channel.enabled %}<span class="badge ok">Ativo</span>{% else %}<span class="badge bad">Inativo</span>{% endif %}</td>
+            <td>{% include 'admin/settings/_actions.html.twig' with {section: 'channels', item: channel} %}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>{% endif %}
+</div>
+
+<div class="card">
+    <h1>Monitores do arquivo</h1>
+    {% if config.monitors is empty %}<p class="empty">Nenhum monitor manual no arquivo.</p>{% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Identificador</th><th>URL</th><th>Origem</th><th>Intervalo</th></tr></thead>
+        <tbody>{% for m in config.monitors %}<tr><td><code>{{ m.id }}</code> {{ m.name }}</td><td>{{ m.method }} {{ m.url }}</td><td>{{ m.source }}</td><td>{{ m.min_interval }} s</td></tr>{% endfor %}</tbody>
+    </table></div>{% endif %}
+</div>
+{% endblock %}
