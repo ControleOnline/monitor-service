@@ -9,3 +9,14 @@ doctrine:
                 url: '%env(resolve:DATABASE_URL)%'
             readonly:
                 url: '%env(resolve:DATABASE_READONLY_URL)%'
+    orm:
+        default_entity_manager: default
+        entity_managers:
+            default:
+                connection: default
+                naming_strategy: doctrine.orm.naming_strategy.underscore
+                mappings:
+                    App:
+                        type: attribute
+                        dir: '%kernel.project_dir%/src/Entity'
+                        prefix: 'App\Entity'

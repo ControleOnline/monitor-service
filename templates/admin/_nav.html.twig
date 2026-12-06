@@ -1,0 +1,7 @@
+{% set route = app.request.attributes.get('_route') %}
+<a href="{{ path('admin_dashboard') }}" class="{{ route == 'admin_dashboard' ? 'active' }}">Início</a>
+<span class="muted">{{ app.user.name }}</span>
+<form method="post" action="{{ path('logout') }}" style="display:inline">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+    <button class="linkbtn" type="submit">Sair</button>
+</form>
