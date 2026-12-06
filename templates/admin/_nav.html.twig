@@ -6,6 +6,9 @@
 {% if is_granted('ROLE_COMPANY_ADMIN') %}
     <a href="{{ path('admin_user_index') }}" class="{{ route starts with 'admin_user' ? 'active' }}">UsuÃ¡rios</a>
 {% endif %}
+{% if not app.user.superAdmin %}
+    <a href="{{ path('admin_service_index', {id: app.user.company.id}) }}" class="{{ route starts with 'admin_service' ? 'active' }}">Serviços</a>
+{% endif %}
 {% if not app.user.superAdmin and is_granted('COMPANY_MANAGE', app.user.company) %}
     <a href="{{ path('admin_client_settings', {id: app.user.company.id}) }}" class="{{ route starts with 'admin_client' ? 'active' }}">Configurações</a>
 {% endif %}

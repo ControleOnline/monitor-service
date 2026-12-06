@@ -36,7 +36,7 @@ final class EndpointsTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $data = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('test', $data['monitor']);
-        self::assertFalse($data['timedOut']);
+        self::assertSame(0, $data['deferred']);
     }
 
     public function testRunWithQueryToken(): void

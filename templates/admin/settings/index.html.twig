@@ -38,6 +38,33 @@
 </div>
 
 <div class="card">
+    <div class="toolbar"><h1>Healthcheck SDK (auto-registro)</h1>
+        <form method="post" action="{{ path('admin_client_registration_token', {id: company.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('registration-token-' ~ company.id) }}">
+            <button type="submit" class="secondary">{{ config.registration.token_hash ? 'Gerar novo token' : 'Gerar token' }}</button>
+        </form>
+    </div>
+    {% if new_token %}
+        <div class="flash success">Token de registro (copie agora, ele não será exibido de novo): <code>{{ new_token }}</code><br>
+        Use em <code>HEALTHCHECK_TOKEN</code> com <code>HEALTHCHECK_CLIENT={{ company.slug }}</code>. Um token novo invalida o anterior.</div>
+    {% elseif config.registration.token_hash %}
+        <p class="muted">Token configurado (só o hash fica guardado).</p>
+    {% else %}
+        <p class="muted">Sem token: instalações do SDK ainda não conseguem se registrar.</p>
+    {% endif %}
+    {% if registrations is empty %}<p class="empty">Nenhuma instalação registrada.</p>{% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Nome</th><th>URL</th><th>Versão</th><th>Atualizado</th><th></th></tr></thead>
+        <tbody>{% for r in registrations %}
+        <tr><td>{{ r.name }}</td><td>{{ r.url }}</td><td>{{ r.version ?? '—' }} {{ r.environment ?? '' }}</td><td>{{ r.updated_at|date('d/m/Y H:i') }}</td>
+            <td><form method="post" action="{{ path('admin_client_registration_delete', {id: company.id, serviceId: r.id}) }}" style="display:inline">
+                <input type="hidden" name="_token" value="{{ csrf_token('delete-registration-' ~ r.id) }}">
+                <button type="submit" class="secondary">Remover</button></form></td></tr>
+        {% endfor %}</tbody>
+    </table></div>{% endif %}
+</div>
+
+<div class="card">
     <h1>Monitores do arquivo</h1>
     {% if config.monitors is empty %}<p class="empty">Nenhum monitor manual no arquivo.</p>{% else %}
     <div class="table-wrap"><table>

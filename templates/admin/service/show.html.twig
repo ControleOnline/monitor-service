@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ service.target.name }} · {{ company.name }}{% endblock %}
+{% block body %}
+<div class="card">
+    <p><a href="{{ path('admin_service_index', {id: company.id}) }}">← Serviços</a></p>
+    <h1>{% include 'admin/service/_status.html.twig' with {status: service.status} %} {{ service.target.name }}</h1>
+    <p class="muted">{{ service.target.method }} {{ service.target.url }} · origem {{ service.target.source }} · intervalo {{ service.target.min_interval }} s{% if service.target.contract %} · contrato do healthcheck{% endif %}</p>
+    <p>Último check: {{ service.last_check_at ? service.last_check_at|date('d/m/Y H:i:s') : '—' }}
+        {% if service.last_result is defined %} · HTTP {{ service.last_result.http_status ?? '—' }} · {{ service.last_result.response_ms }} ms
+        {% if service.last_result.report_status is defined %} · relatório: {{ service.last_result.report_status }}{% endif %}
+        {% if service.last_result.error is defined %} · {{ service.last_result.error }}{% endif %}{% endif %}</p>
+    <p>Status desde: {{ service.since ? service.since|date('d/m/Y H:i') : '—' }} · falhas seguidas: {{ service.failures }}</p>
+</div>
+{% if service.metrics is defined %}
+<div class="card">
+    <h1>Métricas reportadas</h1>
+    <div class="table-wrap"><table><tbody>
+    {% for block, values in service.metrics %}
+        {% for key, value in values %}<tr><td>{{ block }}.{{ key }}</td><td>{{ value }}</td></tr>{% endfor %}
+    {% endfor %}
+    </tbody></table></div>
+</div>
+{% endif %}
+{% block alerts %}{% endblock %}
+<div class="card">
+    <h1>Histórico (últimos {{ service.history|length }})</h1>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Quando</th><th>Resultado</th><th>HTTP</th><th>Tempo</th><th>Erro</th></tr></thead>
+        <tbody>{% for h in service.history %}
+            <tr><td>{{ h.at|date('d/m H:i:s') }}</td><td>{% if h.ok %}<span class="badge ok">ok</span>{% else %}<span class="badge bad">falha</span>{% endif %}</td>
+                <td>{{ h.http_status ?? '—' }}</td><td>{{ h.response_ms }} ms</td><td>{{ h.error ?? '' }}</td></tr>
+        {% endfor %}</tbody>
+    </table></div>
+</div>
+{% endblock %}
