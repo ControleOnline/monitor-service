@@ -1,0 +1,6 @@
+# One file per client in config/clients/<client>.yaml.
+# Real client files are NOT versioned (they may contain secrets); only this example is.
+# The full schema arrives with the client configuration task (#1852).
+client: example
+name: Example Client
+monitors: []
