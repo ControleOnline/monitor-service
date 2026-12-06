@@ -31,7 +31,7 @@ final class Target
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'url' => $this->url,
+            'url' => \App\Alert\SafeText::url($this->url), // display only: no user info or query string (may hold tokens)
             'source' => $this->source,
             'method' => $this->method,
             'contract' => $this->contract,

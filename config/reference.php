@@ -262,6 +262,70 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         anchor_at?: scalar|Param|null, // Aligns the "fixed_window" policy to a calendar (e.g. "2024-01-05 00:00:00 UTC" combined with `interval: 1 month` resets the counter on the 5th of each month). UTC if not specified. // Default: null
  *     }>,
  * }
+ * @psalm-type MailerConfig = bool|array{
+ *     enabled?: bool|Param, // Resolved at compile time // Default: true
+ *     message_bus?: scalar|Param|null, // The message bus to use. Defaults to the default bus if the Messenger component is installed. // Resolved at compile time // Default: null
+ *     dsn?: scalar|Param|null, // Default: null
+ *     transports?: array<string, Param|string|array{ // Default: []
+ *         dsn?: scalar|Param|null,
+ *         rate_limiter?: scalar|Param|null, // Rate limiter name used to limit the number of messages sent through this transport; when the limit is exceeded, sending fails with a RateLimitExceededException. // Resolved at compile time // Default: null
+ *     }>,
+ *     envelope?: array{ // Mailer Envelope configuration
+ *         sender?: scalar|Param|null,
+ *         recipients?: Param|string|list<scalar|Param|null>,
+ *         allowed_recipients?: Param|string|list<scalar|Param|null>,
+ *     },
+ *     headers?: array<string, Param|string|array{ // Default: []
+ *         value?: mixed,
+ *     }>,
+ *     tracking?: array{ // Default open/click tracking for every message that does not carry an explicit "X-Track" header; null keeps each provider's default. An "X-Track" entry in the "headers" option wins over this one.
+ *         opens?: true|false|Param|null, // Default: null
+ *         clicks?: true|false|Param|null, // Default: null
+ *     },
+ *     dkim_signer?: bool|array{ // DKIM signer configuration
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         key?: scalar|Param|null, // Key content, or path to key (in PEM format with the `file://` prefix) // Default: ""
+ *         domain?: scalar|Param|null, // Default: ""
+ *         select?: scalar|Param|null, // Default: ""
+ *         passphrase?: scalar|Param|null, // The private key passphrase // Default: ""
+ *         options?: array<string, mixed>,
+ *     },
+ *     smime_signer?: bool|array{ // S/MIME signer configuration
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         key?: scalar|Param|null, // Path to key (in PEM format) // Default: ""
+ *         certificate?: scalar|Param|null, // Path to certificate (in PEM format without the `file://` prefix) // Default: ""
+ *         passphrase?: scalar|Param|null, // The private key passphrase // Default: null
+ *         extra_certificates?: scalar|Param|null, // Default: null
+ *         sign_options?: int|Param, // Default: null
+ *     },
+ *     smime_encrypter?: bool|array{ // S/MIME encrypter configuration
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         repository?: scalar|Param|null, // S/MIME certificate repository service. This service shall implement the `Symfony\Component\Mailer\EventListener\SmimeCertificateRepositoryInterface`. // Resolved at compile time // Default: ""
+ *         certificates?: array<string, scalar|Param|null>,
+ *         on_missing_certificate?: "send_unencrypted"|"fail"|"encrypt"|"skip"|Param, // Default behavior when a recipient has no S/MIME certificate: "send_unencrypted" (send the message unencrypted, deprecated since 8.2), "fail" (throw an exception), "encrypt" (encrypt for the recipients that have a certificate, the others receive an unreadable message), "skip" (encrypt for the recipients that have a certificate and drop the others from the envelope; note that "mailer.envelope.recipients" is applied afterwards and overrides that list). Can be overridden per message by setting the "X-SMime-Encrypt" header to one of these values. // Default: "send_unencrypted"
+ *         encrypt_for_sender?: bool|Param, // Also encrypt for the sender, when a certificate is available for its address, so that the sender can read the messages it sent. // Default: false
+ *         cipher?: int|Param, // A set of algorithms used to encrypt the message // Default: null
+ *     },
+ *     pgp_signer?: bool|array{ // PGP/MIME signer configuration
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         secret_key?: scalar|Param|null, // Path to the secret key (ASCII armored format without the `file://` prefix) // Default: ""
+ *         public_key?: scalar|Param|null, // Path to the public key (ASCII armored format without the `file://` prefix) // Default: null
+ *         passphrase?: scalar|Param|null, // The secret key passphrase // Default: null
+ *         binary?: scalar|Param|null, // Path to the GnuPG binary // Default: "gpg"
+ *         digest_algorithm?: "SHA224"|"SHA256"|"SHA384"|"SHA512"|Param, // The digest algorithm used to sign the message // Default: "SHA512"
+ *     },
+ *     pgp_encrypter?: bool|array{ // PGP/MIME encrypter configuration
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         repository?: scalar|Param|null, // Service or class implementing `Symfony\Component\Mailer\EventListener\PgpPublicKeyRepositoryInterface` to provide recipient PGP public keys. // Resolved at compile time // Default: ""
+ *         keys?: array<string, scalar|Param|null>,
+ *         binary?: scalar|Param|null, // Path to the GnuPG binary // Default: "gpg"
+ *         cipher_algorithm?: "AES"|"AES192"|"AES256"|"TWOFISH"|"CAMELLIA128"|"CAMELLIA192"|"CAMELLIA256"|Param, // The cipher algorithm used to encrypt the message // Default: "AES256"
+ *         timeout?: float|Param, // Timeout in seconds for the GPG process (null for no timeout) // Default: 60.0
+ *         hide_recipients?: bool|Param, // Hide every recipient's key ID in the encrypted message (gpg --hidden-recipient-file). Recipients listed in the Bcc header are always hidden regardless of this option; set it to true to also hide To and Cc recipients. // Default: false
+ *         on_missing_key?: "fail"|"encrypt"|"skip"|Param, // Default behavior when a recipient has no PGP public key: "fail" (throw an exception), "encrypt" (encrypt for the recipients that have a key, the others receive an unreadable message), "skip" (encrypt for the recipients that have a key and drop the others from the envelope; note that "mailer.envelope.recipients" is applied afterwards and overrides that list). The message is never sent unencrypted. Can be overridden per message by setting the "X-Pgp-Encrypt" header to one of these values. // Default: "fail"
+ *         encrypt_for_sender?: bool|Param, // Also encrypt for the sender, when a public key is available for its address, so that the sender can read the messages it sent. // Default: false
+ *     },
+ * }
  * @psalm-type FrameworkConfig = array{
  *     secret?: scalar|Param|null, // A secret that must not change. The options that sign data default to it and take a list of secrets to rotate theirs.
  *     http_method_override?: bool|Param, // Set true to enable support for the '_method' request parameter to determine the intended HTTP method on POST requests. // Resolved at compile time // Default: false
@@ -351,7 +415,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     messenger?: mixed,
  *     scheduler?: mixed,
  *     http_client?: mixed,
- *     mailer?: mixed,
+ *     mailer?: MailerConfig,
  *     notifier?: mixed,
  *     rate_limiter?: RateLimiterConfig,
  *     uid?: mixed,
@@ -1441,6 +1505,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     property_access?: PropertyAccessConfig,
  *     property_info?: PropertyInfoConfig,
  *     rate_limiter?: RateLimiterConfig,
+ *     mailer?: MailerConfig,
  *     framework?: FrameworkConfig,
  *     doctrine?: DoctrineConfig,
  *     monolog?: MonologConfig,
@@ -1460,6 +1525,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
  *         rate_limiter?: RateLimiterConfig,
+ *         mailer?: MailerConfig,
  *         framework?: FrameworkConfig,
  *         doctrine?: DoctrineConfig,
  *         monolog?: MonologConfig,
@@ -1480,6 +1546,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
  *         rate_limiter?: RateLimiterConfig,
+ *         mailer?: MailerConfig,
  *         framework?: FrameworkConfig,
  *         doctrine?: DoctrineConfig,
  *         monolog?: MonologConfig,
@@ -1500,6 +1567,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         property_access?: PropertyAccessConfig,
  *         property_info?: PropertyInfoConfig,
  *         rate_limiter?: RateLimiterConfig,
+ *         mailer?: MailerConfig,
  *         framework?: FrameworkConfig,
  *         doctrine?: DoctrineConfig,
  *         monolog?: MonologConfig,

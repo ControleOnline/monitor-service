@@ -21,7 +21,19 @@
     </tbody></table></div>
 </div>
 {% endif %}
-{% block alerts %}{% endblock %}
+{% if service.alerts is not empty %}
+<div class="card">
+    <h1>Alertas (últimos {{ service.alerts|length }})</h1>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Quando</th><th>Evento</th><th>Destino</th><th>Resultado</th><th>Monitor</th></tr></thead>
+        <tbody>{% for a in service.alerts %}
+            <tr><td>{{ a.at|date('d/m H:i:s') }}</td><td>{{ a.event == 'down' ? 'queda' : 'recuperação' }}</td><td>{{ a.to }}</td>
+                <td>{% if a.result == 'sent' %}<span class="badge ok">enviado</span>{% elseif a.result == 'failed' %}<span class="badge bad">falhou</span> {{ a.error ?? '' }}{% else %}{{ {rate_limited: 'limitado (anti-spam)', circuit_open: 'circuito aberto'}[a.result] ?? a.result }}{% endif %}</td>
+                <td>{{ a.monitor }}</td></tr>
+        {% endfor %}</tbody>
+    </table></div>
+</div>
+{% endif %}
 <div class="card">
     <h1>Histórico (últimos {{ service.history|length }})</h1>
     <div class="table-wrap"><table>
