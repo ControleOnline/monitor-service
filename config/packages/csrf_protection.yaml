@@ -1,0 +1,4 @@
+# yaml-language-server: $schema=../schema.json
+# Session-backed CSRF tokens for the admin forms, login and logout.
+framework:
+    csrf_protection: true

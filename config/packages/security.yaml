@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../schema.json
+security:
+    password_hashers:
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+
+    role_hierarchy:
+        ROLE_COMPANY_ADMIN: ROLE_USER
+        ROLE_SUPER_ADMIN: ROLE_COMPANY_ADMIN
+
+    providers:
+        app_users:
+            entity:
+                class: App\Entity\User
+                property: email
+
+    firewalls:
+        dev:
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
+            security: false
+        main:
+            lazy: true
+            provider: app_users
+            user_checker: App\Security\UserChecker
+            user_checker_on_refresh: true
+            form_login:
+                login_path: login
+                check_path: login
+                default_target_path: admin_dashboard
+                enable_csrf: true
+                username_parameter: email
+                password_parameter: password
+            # 5 failed attempts per minute per email+IP (and 25 per IP), stored by the rate limiter cache.
+            login_throttling:
+                max_attempts: 5
+                interval: '1 minute'
+            logout:
+                path: logout
+                target: login
+                enable_csrf: true
+
+    access_control:
+        - { path: ^/login$, roles: PUBLIC_ACCESS }
+        - { path: ^/(health|monitor|setup), roles: PUBLIC_ACCESS }
+        - { path: ^/admin, roles: ROLE_USER }
+
+when@test:
+    security:
+        password_hashers:
+            Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
+                algorithm: auto
+                cost: 4
+                time_cost: 3
+                memory_cost: 10

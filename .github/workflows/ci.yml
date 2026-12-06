@@ -21,3 +21,31 @@ jobs:
           coverage: none
       - run: composer install --no-interaction --no-progress
       - run: vendor/bin/phpunit
+
+  mysql-migrations:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only
+          MYSQL_DATABASE: monitor
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      APP_ENV: prod
+      APP_SECRET: ci-only
+      DATABASE_URL: mysql://root:ci-only@127.0.0.1:3306/monitor?serverVersion=8.0&charset=utf8mb4
+      DATABASE_READONLY_URL: mysql://root:ci-only@127.0.0.1:3306/monitor?serverVersion=8.0&charset=utf8mb4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, intl, sodium
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - name: Migrations create the schema from zero on MySQL
+        run: |
+          php bin/console doctrine:migrations:migrate --no-interaction
+          php bin/console doctrine:schema:validate
