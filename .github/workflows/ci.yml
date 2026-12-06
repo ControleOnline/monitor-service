@@ -48,4 +48,4 @@ jobs:
       - name: Migrations create the schema from zero on MySQL
         run: |
           php bin/console doctrine:migrations:migrate --no-interaction
-          php bin/console doctrine:schema:validate --skip-sync=false
+          php bin/console doctrine:schema:validate

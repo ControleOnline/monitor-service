@@ -18,6 +18,12 @@ final class Version20261206120000 extends AbstractMigration
         return 'Create companies and users tables.';
     }
 
+    public function isTransactional(): bool
+    {
+        // MySQL commits DDL implicitly.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         $companies = TableSpec::create('companies')
