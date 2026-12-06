@@ -8,6 +8,7 @@
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
     monitor.default_clients_dir: '%kernel.project_dir%/config/clients'
+    monitor.default_data_dir: '%kernel.project_dir%/var/monitor'
 
 services:
     # default configuration for services in *this* file
@@ -31,8 +32,22 @@ services:
             $defaultLifetime: 0
             $directory: '%kernel.project_dir%/var/monitor/cache'
 
+    # Lock against simultaneous /monitor/run calls (flock files, works on shared hosting).
+    monitor.lock_factory:
+        class: Symfony\Component\Lock\LockFactory
+        factory: ['App\Monitor\LockFactoryBuilder', 'create']
+        arguments: ['%kernel.project_dir%/var/monitor/lock']
+
+    # Guzzle handler used by the checker (replaced by a fake in tests).
+    monitor.http_handler:
+        class: GuzzleHttp\HandlerStack
+        factory: ['GuzzleHttp\HandlerStack', 'create']
+
 when@test:
     services:
         App\ClientDatabase\ClientConnectionFactory:
             class: App\Tests\Support\FakeClientConnectionFactory
             autowire: true
+        monitor.http_handler:
+            class: App\Tests\Support\FakeHttpHandler
+            public: true
