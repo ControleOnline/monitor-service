@@ -23,6 +23,8 @@ avisam quando caem e acionam uma IA para investigar a causa. Symfony 8.2, feito 
 
 [Instalacao na wiki](https://github.com/ControleOnline/monitor-service/wiki/Instalacao)
 
+Deploy por FTP e cron web (cron-job.org, a cada 1 minuto): [Deploy na wiki](https://github.com/ControleOnline/monitor-service/wiki/Deploy)
+
 ## Links obrigatorios
 
 - [Documentacao para clientes](http://ajuda.controleonline.com/)

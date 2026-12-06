@@ -49,3 +49,62 @@ jobs:
         run: |
           php bin/console doctrine:migrations:migrate --no-interaction
           php bin/console doctrine:schema:validate
+
+  # Runs scripts/ftp-deploy.sh against a throwaway local FTP server: incremental upload, protected files untouched,
+  # then serves the uploaded copy (prod, no dev dependencies) and calls /health.
+  ftp-deploy:
+    runs-on: ubuntu-latest
+    env:
+      FTP_HOST: 127.0.0.1
+      FTP_PORT: '2121'
+      FTP_USER: ci
+      FTP_PASSWORD: ci-only
+      FTP_DIR: /app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - name: Local FTP server
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+          pip install -q pyftpdlib
+          mkdir -p /tmp/ftp/app/config/clients /tmp/ftp/app/var/cache/prod /tmp/ftp/app/var/monitor/state
+          echo 'APP_ENV=prod' > /tmp/ftp/app/.env.local
+          echo 'APP_SECRET=ci-only' >> /tmp/ftp/app/.env.local
+          echo 'client: real' > /tmp/ftp/app/config/clients/real.yaml
+          echo '{}' > /tmp/ftp/app/var/monitor/state/real.json
+          touch /tmp/ftp/app/var/cache/prod/old-container.php
+          nohup python -m pyftpdlib -p 2121 -u ci -P ci-only -d /tmp/ftp -w > /tmp/ftp.log 2>&1 &
+          sleep 2
+      - name: Dry run sends nothing
+        run: |
+          bash scripts/ftp-deploy.sh build
+          DRY_RUN=true bash scripts/ftp-deploy.sh deploy
+          test ! -e /tmp/ftp/app/composer.json
+      - name: First deploy sends everything
+        run: |
+          bash scripts/ftp-deploy.sh deploy | tee /tmp/first.txt
+          test -f /tmp/ftp/app/vendor/autoload_runtime.php
+          test -f /tmp/ftp/app/public/.htaccess
+          test ! -e /tmp/ftp/app/vendor/phpunit
+          test ! -e /tmp/ftp/app/tests
+          test ! -e /tmp/ftp/app/var/cache/prod
+          grep -q 'APP_SECRET=ci-only' /tmp/ftp/app/.env.local
+          grep -q 'client: real' /tmp/ftp/app/config/clients/real.yaml
+          test -f /tmp/ftp/app/var/monitor/state/real.json
+      - name: Second deploy is incremental
+        run: |
+          bash scripts/ftp-deploy.sh deploy | tee /tmp/second.txt
+          grep -q 'to send: 0' /tmp/second.txt
+          echo '// changed' >> src/Version.php
+          bash scripts/ftp-deploy.sh deploy | tee /tmp/third.txt
+          grep -q 'to send: 1' /tmp/third.txt
+          grep -q '// changed' /tmp/ftp/app/src/Version.php
+      - name: Uploaded copy answers /health
+        run: |
+          cd /tmp/ftp/app
+          php -S 127.0.0.1:8080 -t public > /tmp/php.log 2>&1 &
+          sleep 2
+          curl -fsS http://127.0.0.1:8080/health | tee /dev/stderr | grep -q '"status":"ok"'
