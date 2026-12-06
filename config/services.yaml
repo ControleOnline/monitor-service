@@ -30,3 +30,9 @@ services:
             $namespace: 'monitor'
             $defaultLifetime: 0
             $directory: '%kernel.project_dir%/var/monitor/cache'
+
+when@test:
+    services:
+        App\ClientDatabase\ClientConnectionFactory:
+            class: App\Tests\Support\FakeClientConnectionFactory
+            autowire: true

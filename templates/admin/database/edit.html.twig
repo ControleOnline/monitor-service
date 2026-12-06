@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+{% block title %}Banco do cliente · {{ company.name }}{% endblock %}
+{% block body %}
+<div class="card" style="max-width:640px">
+    <h1>Banco do cliente · {{ company.name }}</h1>
+    <p class="muted">O monitor lê deste banco (modelo multi-tenancy: <code>tenancies</code> e <code>servers</code>) os serviços a checar.
+        Use um usuário <strong>só leitura</strong>: o monitor só executa <code>SELECT</code> e nunca lê senhas dos servidores.</p>
+    {% if database and database.lastTestAt %}
+        <p>Último teste: {{ database.lastTestAt|date('d/m/Y H:i') }} —
+        {% if database.lastTestOk %}<span class="badge ok">OK</span>{% else %}<span class="badge bad">Falhou</span> {{ database.lastError }}{% endif %}</p>
+    {% endif %}
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+        {{ form_rest(form) }}
+        <p><button type="submit">Salvar</button></p>
+    {{ form_end(form) }}
+    {% if database %}
+    <form method="post" action="{{ path('admin_client_database_test', {id: company.id}) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('test-database-' ~ company.id) }}">
+        <button type="submit" class="secondary">Testar conexão</button>
+    </form>
+    {% endif %}
+</div>
+{% if database %}
+<div class="card">
+    <h1>Serviços encontrados</h1>
+    {% if cached_at %}<p class="muted">Leitura em cache de {{ cached_at|date('d/m/Y H:i') }}.</p>{% endif %}
+    {% if services is empty %}<p class="empty">Nenhum serviço lido ainda. Teste a conexão.</p>{% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Tenancy</th><th>URL de check</th><th>Driver do servidor</th></tr></thead>
+        <tbody>{% for s in services %}<tr><td>{{ s.name }}</td><td>{{ s.url }}</td><td>{{ s.server_driver }}</td></tr>{% endfor %}</tbody>
+    </table></div>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
