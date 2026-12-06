@@ -1,11 +1,11 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "rc": 1,
-  "branch": "rc/0.2.0-rc.1",
-  "baseMaster": "d25accf9f7e4fef8d55e25dd23b2cdaa1180efd6",
-  "tasks": [1850],
+  "branch": "rc/0.3.0-rc.1",
+  "baseMaster": "bd78d0a9d491114baefb0fb132fd9e8f8d58439b",
+  "tasks": [1851],
   "frozen": true,
   "repositories": {
-    "ControleOnline/monitor-service": "a507d3585b18ebf459ff6d3803f28fc9e132ed49"
+    "ControleOnline/monitor-service": "2e25e4009ff3210dcb22d4aeccbdbbe45b326172"
   }
 }
