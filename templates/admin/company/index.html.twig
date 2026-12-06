@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+{% block title %}Empresas{% endblock %}
+{% block body %}
+<div class="card">
+    <div class="toolbar">
+        <h1>Empresas</h1>
+        {% include 'admin/_search.html.twig' with {placeholder: 'Nome ou identificador'} %}
+        <a class="btn" href="{{ path('admin_company_new') }}">Nova empresa</a>
+    </div>
+    {% if pager.items is empty %}
+        <p class="empty">{{ q ? 'Nenhuma empresa encontrada para "' ~ q ~ '".' : 'Nenhuma empresa cadastrada ainda.' }}</p>
+    {% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Nome</th><th>Identificador</th><th>Situação</th><th></th></tr></thead>
+        <tbody>
+        {% for company in pager.items %}
+            <tr>
+                <td>{{ company.name }}</td>
+                <td><code>{{ company.slug }}</code></td>
+                <td>{% if company.active %}<span class="badge ok">Ativa</span>{% else %}<span class="badge bad">Desativada</span>{% endif %}</td>
+                <td>
+                    <a href="{{ path('admin_company_edit', {id: company.id}) }}">Editar</a>
+                    <form method="post" action="{{ path('admin_company_toggle', {id: company.id}) }}" style="display:inline">
+                        <input type="hidden" name="_token" value="{{ csrf_token('toggle-company-' ~ company.id) }}">
+                        <button type="submit" class="secondary">{{ company.active ? 'Desativar' : 'Reativar' }}</button>
+                    </form>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% include 'admin/_pagination.html.twig' %}
+    {% endif %}
+</div>
+{% endblock %}

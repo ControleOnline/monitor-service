@@ -1,10 +1,5 @@
 # yaml-language-server: $schema=../schema.json
-# Enable stateless CSRF protection for forms
+# Forms use session-backed CSRF tokens (one token id per form).
 framework:
     form:
-        csrf_protection:
-            token_id: submit
-
-    csrf_protection:
-        stateless_token_ids:
-            - submit
+        csrf_protection: true

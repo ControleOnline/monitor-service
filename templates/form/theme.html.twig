@@ -1,0 +1,13 @@
+{% extends 'form_div_layout.html.twig' %}
+{% block form_row %}
+    <div class="row">
+        {{ form_label(form) }}
+        {{ form_widget(form) }}
+        {% if help is defined and help %}<small class="muted">{{ help }}</small>{% endif %}
+        {{ form_errors(form) }}
+    </div>
+{% endblock %}
+{% block checkbox_row %}
+    <div class="row"><label>{{ form_widget(form) }} {{ label|default(name|humanize) }}</label>{{ form_errors(form) }}</div>
+{% endblock %}
+{% block form_errors %}{% if errors|length > 0 %}<ul class="errors">{% for error in errors %}<li>{{ error.message }}</li>{% endfor %}</ul>{% endif %}{% endblock %}
