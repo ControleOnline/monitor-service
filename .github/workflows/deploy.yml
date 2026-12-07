@@ -3,7 +3,7 @@ name: Deploy monitors (FTP)
 # Merge into master (RC promoted) publishes every monitor; manual runs are simulated by default.
 # Each monitor is an independent host: one failing does not stop the others.
 # Secrets per monitor (registered by the owner, never in code): <PREFIX>_FTP_HOST, <PREFIX>_FTP_USER,
-# <PREFIX>_FTP_PASSWORD and optional <PREFIX>_FTP_PORT. Variables: <PREFIX>_FTP_DIR and <PREFIX>_URL.
+# <PREFIX>_FTP_PASSWORD (or the one of matrix.password_prefix) and optional <PREFIX>_FTP_PORT. Variables: <PREFIX>_FTP_DIR and <PREFIX>_URL.
 on:
   push:
     branches: [master]
@@ -13,7 +13,7 @@ on:
       monitor:
         description: 'Monitor'
         type: choice
-        options: [all, c3po, r2d2]
+        options: [all, c3po, c3po-frethical, r2d2]
         default: all
       dry_run:
         description: 'Simular (lista o que seria enviado, não envia nada)'
@@ -34,6 +34,10 @@ jobs:
         include:
           - name: c3po
             prefix: C3PO
+          # Frethical's c3po: own host/user, same FTP password as the Controle Online c3po (owner's decision).
+          - name: c3po-frethical
+            prefix: C3PO_FRETHICAL
+            password_prefix: C3PO
           - name: r2d2
             prefix: R2D2
     concurrency:
@@ -42,7 +46,7 @@ jobs:
     env:
       FTP_HOST: ${{ secrets[format('{0}_FTP_HOST', matrix.prefix)] }}
       FTP_USER: ${{ secrets[format('{0}_FTP_USER', matrix.prefix)] }}
-      FTP_PASSWORD: ${{ secrets[format('{0}_FTP_PASSWORD', matrix.prefix)] }}
+      FTP_PASSWORD: ${{ secrets[format('{0}_FTP_PASSWORD', matrix.password_prefix || matrix.prefix)] }}
       FTP_PORT: ${{ secrets[format('{0}_FTP_PORT', matrix.prefix)] }}
       FTP_DIR: ${{ vars[format('{0}_FTP_DIR', matrix.prefix)] }}
       MONITOR_URL: ${{ vars[format('{0}_URL', matrix.prefix)] }}
