@@ -3,7 +3,7 @@ name: Deploy monitors (FTP)
 # Merge into master (RC promoted) publishes every monitor; manual runs are simulated by default.
 # Each monitor is an independent host: one failing does not stop the others.
 # Secrets per monitor (registered by the owner, never in code): <PREFIX>_FTP_HOST, <PREFIX>_FTP_USER,
-# <PREFIX>_FTP_PASSWORD (or the one of matrix.password_prefix) and optional <PREFIX>_FTP_PORT. Variables: <PREFIX>_FTP_DIR and <PREFIX>_URL.
+# <PREFIX>_FTP_PASSWORD and optional <PREFIX>_FTP_PORT. Variables: <PREFIX>_FTP_DIR and <PREFIX>_URL.
 on:
   push:
     branches: [master]
@@ -46,7 +46,7 @@ jobs:
     env:
       FTP_HOST: ${{ secrets[format('{0}_FTP_HOST', matrix.prefix)] }}
       FTP_USER: ${{ secrets[format('{0}_FTP_USER', matrix.prefix)] }}
-      FTP_PASSWORD: ${{ secrets[format('{0}_FTP_PASSWORD', matrix.password_prefix || matrix.prefix)] }}
+      FTP_PASSWORD: ${{ secrets[format('{0}_FTP_PASSWORD', matrix.prefix)] }}
       FTP_PORT: ${{ secrets[format('{0}_FTP_PORT', matrix.prefix)] }}
       FTP_DIR: ${{ vars[format('{0}_FTP_DIR', matrix.prefix)] }}
       MONITOR_URL: ${{ vars[format('{0}_URL', matrix.prefix)] }}
