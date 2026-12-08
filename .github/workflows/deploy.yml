@@ -1,64 +1,49 @@
-name: Deploy monitors (FTP)
+name: Deploy monitor (SSH)
 
-# Merge into master (RC promoted) publishes every monitor; manual runs are simulated by default.
-# Each monitor is an independent host: one failing does not stop the others.
-# Secrets per monitor (registered by the owner, never in code): <PREFIX>_FTP_HOST, <PREFIX>_FTP_USER,
-# <PREFIX>_FTP_PASSWORD and optional <PREFIX>_FTP_PORT. Variables: <PREFIX>_FTP_DIR and <PREFIX>_URL.
+# Merge into master (RC promoted) publishes the c3po on its server; a manual run can publish any sha or tag.
+# The runner only connects: the server checks out the release in place (scripts/deploy.sh, run there as the
+# app user), so .env.local and var/ are never touched. Secret registered by the owner, never in code:
+#   C3PO_SSH_KEY   ed25519 private key whose public half is in ~monitor/.ssh/authorized_keys
+# Optional repository variables (defaults below): C3PO_SSH_HOST, C3PO_SSH_USER, C3PO_APP_DIR, C3PO_HOSTNAME,
+# C3PO_SSH_KNOWN_HOSTS (pinned host key line).
 on:
   push:
     branches: [master]
     paths-ignore: ['docs/**', '.release/**', '**.md']
   workflow_dispatch:
     inputs:
-      monitor:
-        description: 'Monitor'
-        type: choice
-        options: [all, c3po, r2d2]
-        default: all
-      dry_run:
-        description: 'Simular (lista o que seria enviado, não envia nada)'
-        type: boolean
-        default: true
+      ref:
+        description: 'Commit, tag or branch to publish (empty: the commit of this run)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-c3po
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    name: Deploy ${{ matrix.name }}
+    name: Deploy c3po
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: c3po
-            prefix: C3PO
-          - name: r2d2
-            prefix: R2D2
-    concurrency:
-      group: deploy-${{ matrix.name }}
-      cancel-in-progress: false
+    timeout-minutes: 20
     env:
-      FTP_HOST: ${{ secrets[format('{0}_FTP_HOST', matrix.prefix)] }}
-      FTP_USER: ${{ secrets[format('{0}_FTP_USER', matrix.prefix)] }}
-      FTP_PASSWORD: ${{ secrets[format('{0}_FTP_PASSWORD', matrix.prefix)] }}
-      FTP_PORT: ${{ secrets[format('{0}_FTP_PORT', matrix.prefix)] }}
-      FTP_DIR: ${{ vars[format('{0}_FTP_DIR', matrix.prefix)] }}
-      MONITOR_URL: ${{ vars[format('{0}_URL', matrix.prefix)] }}
-      SELECTED: ${{ github.event_name != 'workflow_dispatch' || inputs.monitor == 'all' || inputs.monitor == matrix.name }}
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+      SSH_KEY: ${{ secrets.C3PO_SSH_KEY }}
+      SSH_HOST: ${{ vars.C3PO_SSH_HOST || 'dd.controleonline.com' }}
+      SSH_USER: ${{ vars.C3PO_SSH_USER || 'monitor' }}
+      APP_DIR: ${{ vars.C3PO_APP_DIR || '/home/monitor/c3po' }}
+      # Virtual host checked after the deploy (r2d2.controleonline.com is the same app under another name).
+      APP_HOSTNAME: ${{ vars.C3PO_HOSTNAME || 'c3po.controleonline.com' }}
+      KNOWN_HOSTS: ${{ vars.C3PO_SSH_KNOWN_HOSTS || 'dd.controleonline.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPXJC5iqAcA9HbnsbcpwaXAvcRG3AcfaMk0dd3krUHb+' }}
+      REF: ${{ inputs.ref || github.sha }}
     steps:
       - name: Check configuration
         id: cfg
         run: |
-          if [ "$SELECTED" != "true" ]; then echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          missing=""
-          for v in FTP_HOST FTP_USER FTP_PASSWORD FTP_DIR MONITOR_URL; do
-            [ -n "${!v}" ] || missing="$missing $v"
-          done
-          if [ -n "$missing" ]; then
-            echo "::warning::${{ matrix.name }} not configured (missing:$missing). See the Deploy page of the wiki."
+          if [ -z "$SSH_KEY" ]; then
+            echo "::warning::Secret C3PO_SSH_KEY is not set: nothing deployed. See the Deploy page of the wiki."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -67,33 +52,35 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.cfg.outputs.run == 'true'
 
-      - uses: shivammathur/setup-php@v2
+      - name: SSH key
         if: steps.cfg.outputs.run == 'true'
-        with:
-          php-version: '8.4'
-          tools: composer:v2
-          coverage: none
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      - name: Install lftp
+      - name: Deploy on the server
         if: steps.cfg.outputs.run == 'true'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
-
-      - name: Build (composer install --no-dev)
-        if: steps.cfg.outputs.run == 'true'
-        run: bash scripts/ftp-deploy.sh build
-
-      - name: Upload changed files
-        if: steps.cfg.outputs.run == 'true'
-        run: bash scripts/ftp-deploy.sh deploy
+        run: |
+          # REF goes into a remote command line: only plain sha/tag/branch characters.
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::invalid ref"; exit 1; }
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            "APP_DIR='$APP_DIR' bash -s -- '$REF'" < scripts/deploy.sh
 
       - name: Smoke test /health
-        if: steps.cfg.outputs.run == 'true' && env.DRY_RUN != 'true'
+        if: steps.cfg.outputs.run == 'true'
         run: |
-          expected=$(tr -d '[:space:]' < VERSION)
-          for i in 1 2 3 4 5 6; do
-            body=$(curl -fsS --max-time 20 "${MONITOR_URL%/}/health" || true)
-            if echo "$body" | grep -q "\"version\":\"$expected\""; then echo "Health OK ($expected)"; exit 0; fi
-            sleep 10
-          done
-          echo "::error::${MONITOR_URL%/}/health did not report version $expected"
-          exit 1
+          # Through the server's own nginx: does not depend on public DNS.
+          body=$(ssh -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+            "curl -fsS --max-time 20 -H 'Host: $APP_HOSTNAME' -H 'X-Forwarded-Proto: https' http://127.0.0.1/health")
+          echo "$body"
+          expected=$(ssh -o BatchMode=yes "$SSH_USER@$SSH_HOST" "tr -d '[:space:]' < '$APP_DIR/VERSION'")
+          echo "$body" | grep -q '"status":"ok"' && echo "$body" | grep -q "\"version\":\"$expected\"" || {
+            echo "::error::/health on $APP_HOSTNAME did not answer ok with version $expected"
+            exit 1
+          }
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
