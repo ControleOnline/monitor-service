@@ -30,7 +30,8 @@ DirectoryIndex index.php
 </IfModule>
 
 <IfModule mod_headers.c>
-    Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
+    # Browsers ignore HSTS received over plain HTTP, so it can be sent always.
+    Header always set Strict-Transport-Security "max-age=31536000"
 </IfModule>
 
 <IfModule !mod_rewrite.c>
