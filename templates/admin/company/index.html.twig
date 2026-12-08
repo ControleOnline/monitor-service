@@ -21,7 +21,8 @@
                 <td>
                     <a href="{{ path('admin_company_edit', {id: company.id}) }}">Editar</a>
                     <a href="{{ path('admin_client_settings', {id: company.id}) }}">Configurar</a>
-                    <a href="{{ path('admin_service_index', {id: company.id}) }}">Servi�os</a>
+                    <a href="{{ path('admin_client_users', {id: company.id}) }}">Usuários</a>
+                    <a href="{{ path('admin_service_index', {id: company.id}) }}">Serviços</a>
                     <form method="post" action="{{ path('admin_company_toggle', {id: company.id}) }}" style="display:inline">
                         <input type="hidden" name="_token" value="{{ csrf_token('toggle-company-' ~ company.id) }}">
                         <button type="submit" class="secondary">{{ company.active ? 'Desativar' : 'Reativar' }}</button>

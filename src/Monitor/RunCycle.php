@@ -2,7 +2,7 @@
 
 namespace App\Monitor;
 
-use App\ClientConfig\ClientConfigStore;
+use App\Client\ClientCatalog;
 use App\ClientDatabase\ClientServerCatalog;
 use App\Version;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -15,6 +15,7 @@ use Symfony\Component\Lock\LockFactory;
  * - Due services (min_interval elapsed) are checked in concurrent batches, oldest check first, while the
  *   time budget (MONITOR_RUN_MAX_SECONDS) allows; the rest is deferred to the next call.
  * - Each monitor is independent: nothing here talks to other monitors.
+ * - The configuration comes from the database (read-only connection) through the disk cache, see ClientCatalog.
  */
 class RunCycle
 {
@@ -24,7 +25,7 @@ class RunCycle
     private array $afterChecks = [];
 
     public function __construct(
-        private readonly ClientConfigStore $clients,
+        private readonly ClientCatalog $clients,
         private readonly TargetCollector $collector,
         private readonly Checker $checker,
         private readonly StateStore $states,
@@ -63,12 +64,9 @@ class RunCycle
         }
 
         try {
-            $clients = $this->clients->all();
+            // Configuration of the active companies, from the database through the disk cache (TTL).
+            $clients = ['clients' => $this->clients->all(), 'errors' => $this->clients->errors()];
             $this->catalog->load();
-            // A company with a registered database but no client file is monitored with the default settings.
-            foreach (array_keys($this->servers->all()) as $slug) {
-                $clients['clients'][$slug] ??= $this->clients->blank($slug);
-            }
             $targets = $this->collector->collect($clients['clients']);
             $now = time();
 

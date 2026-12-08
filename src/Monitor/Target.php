@@ -2,7 +2,7 @@
 
 namespace App\Monitor;
 
-/** One service to check, whatever its source (client file, SDK registration or client database). */
+/** One service to check, whatever its source (admin monitor, SDK registration or client database). */
 final class Target
 {
     /** @param list<int> $expectedStatus */

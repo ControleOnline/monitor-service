@@ -2,20 +2,26 @@
 
 namespace App\Controller;
 
-use App\ClientConfig\ClientConfigStore;
+use App\Entity\Company;
 use App\Monitor\RegistrationStore;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Self-registration endpoint of the healthcheck SDK (contract: healthcheck-sdk schema/registration.schema.json).
- * Authenticated by the client's registration token; only its sha256 hash is stored in the client file.
+ * Authenticated by the company registration token (generated in the admin); only its sha256 hash is stored,
+ * in companies.registration_token_hash. The lookup goes to the database (read-only connection) on every call,
+ * so a token regenerated in the admin is valid (and the old one invalid) immediately.
  */
 final class MonitorRegisterController
 {
     public function __construct(
-        private readonly ClientConfigStore $clients,
+        #[Autowire(service: 'doctrine.dbal.readonly_connection')]
+        private readonly Connection $readonly,
         private readonly RegistrationStore $registrations,
     ) {
     }
@@ -50,15 +56,13 @@ final class MonitorRegisterController
 
     private function clientForToken(string $token): ?string
     {
-        $hash = 'sha256:' . hash('sha256', $token);
-        foreach ($this->clients->all()['clients'] as $slug => $config) {
-            $expected = $config['registration']['token_hash'] ?? null;
-            if (is_string($expected) && hash_equals($expected, $hash)) {
-                return $slug;
-            }
-        }
+        $slug = $this->readonly->fetchOne(
+            'SELECT slug FROM companies WHERE registration_token_hash = :hash AND active = :active',
+            ['hash' => Company::hashToken($token), 'active' => true],
+            ['active' => ParameterType::BOOLEAN],
+        );
 
-        return null;
+        return is_string($slug) ? $slug : null;
     }
 
     /** @return list<string> */
