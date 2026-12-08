@@ -63,7 +63,7 @@ final class ClientSettingsTest extends WebTestCase
         self::assertSame('super-secret-hmac-key', $box->reveal($config['ais'][0]['secret']));
 
         // The next /monitor/run reads the new file.
-        $this->client->request('GET', '/monitor/run?token=test-token');
+        $this->client->request('GET', '/monitor/run');
         $summary = json_decode((string) $this->client->getResponse()->getContent(), true);
         self::assertSame(1, $summary['clients']);
         self::assertSame([], $summary['configErrors']);

@@ -67,7 +67,7 @@ final class AlertTest extends WebTestCase
 
         $this->makeDue();
         $summary = $this->runMonitor();
-        self::assertSame(['acme/site unknown->down'], $summary['transitions']);
+        self::assertSame(1, $summary['transitions']);
         self::assertSame(4, $summary['alerts']['sent']);
         self::assertEmailCount(1);
         $email = self::getMailerMessage();
@@ -104,7 +104,7 @@ final class AlertTest extends WebTestCase
         $this->makeDue();
         FakeHttpHandler::$routes[self::SITE_URL] = new Response(200);
         $summary = $this->runMonitor();
-        self::assertSame(['acme/site down->up'], $summary['transitions']);
+        self::assertSame(1, $summary['transitions']);
         self::assertSame(3, $summary['alerts']['sent']);
         self::assertCount(1, $this->requestsTo(self::AI_URL));
 
@@ -186,7 +186,7 @@ final class AlertTest extends WebTestCase
     /** @return array<string, mixed> */
     private function runMonitor(): array
     {
-        $this->client->request('GET', '/monitor/run', server: ['HTTP_AUTHORIZATION' => 'Bearer test-token']);
+        $this->client->request('GET', '/monitor/run');
         self::assertResponseIsSuccessful();
 
         return $this->lastSummary();

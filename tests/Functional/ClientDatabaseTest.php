@@ -77,7 +77,7 @@ final class ClientDatabaseTest extends WebTestCase
         $this->expireCache('servers.acme');
         FakeClientConnectionFactory::$down = true;
 
-        $this->client->request('GET', '/monitor/run?token=test-token');
+        $this->client->request('GET', '/monitor/run');
         self::assertResponseIsSuccessful();
         $body = (string) $this->client->getResponse()->getContent();
         $summary = json_decode($body, true);
@@ -125,7 +125,7 @@ final class ClientDatabaseTest extends WebTestCase
     /** @return array<string, mixed> */
     private function runMonitor(): array
     {
-        $this->client->request('GET', '/monitor/run?token=test-token');
+        $this->client->request('GET', '/monitor/run');
         self::assertResponseIsSuccessful();
 
         return json_decode((string) $this->client->getResponse()->getContent(), true);
