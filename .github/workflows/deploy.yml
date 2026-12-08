@@ -71,9 +71,10 @@ jobs:
       - name: Smoke test /health
         if: steps.cfg.outputs.run == 'true'
         run: |
-          # Through the server's own nginx: does not depend on public DNS.
+          # Through the server's own nginx, so it does not depend on public DNS. Port 80 only redirects (certbot):
+          # HTTPS on loopback, without certificate check (the vhost certificate may name the other hostname).
           body=$(ssh -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
-            "curl -fsS --max-time 20 -H 'Host: $APP_HOSTNAME' -H 'X-Forwarded-Proto: https' http://127.0.0.1/health")
+            "curl -fsSk --max-time 20 --resolve '$APP_HOSTNAME:443:127.0.0.1' 'https://$APP_HOSTNAME/health'")
           echo "$body"
           expected=$(ssh -o BatchMode=yes "$SSH_USER@$SSH_HOST" "tr -d '[:space:]' < '$APP_DIR/VERSION'")
           echo "$body" | grep -q '"status":"ok"' && echo "$body" | grep -q "\"version\":\"$expected\"" || {
