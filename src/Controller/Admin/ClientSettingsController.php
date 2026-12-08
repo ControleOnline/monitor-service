@@ -2,14 +2,21 @@
 
 namespace App\Controller\Admin;
 
-use App\ClientConfig\ClientConfigStore;
-use App\ClientConfig\InvalidClientConfig;
-use App\ClientConfig\SecretBox;
+use App\Client\ClientCatalog;
+use App\Entity\AiProvider;
+use App\Entity\AlertPolicy;
+use App\Entity\Channel;
 use App\Entity\Company;
-use App\Form\AiWebhookType;
+use App\Entity\CompanyItem;
+use App\Entity\Monitor;
+use App\Form\AiProviderType;
+use App\Form\AlertPolicyType;
 use App\Form\ChannelType;
+use App\Form\MonitorType;
 use App\Monitor\RegistrationStore;
+use App\Security\SecretBox;
 use App\Security\Voter\CompanyVoter;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
@@ -19,56 +26,71 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Company-admins edit the AIs and alert channels of their company. Changes are saved to the client file
- * (config/clients/<slug>.yaml), which /monitor/run reads on the next execution.
+ * Company-admins manage the configuration of their company, stored in the database: alert policy, monitors,
+ * AIs, alert channels and the registration token of the healthcheck agents. Every change drops the cached
+ * catalog (ClientCatalog), so the next /monitor/run reads it again.
  */
 #[Route('/admin/company/{id}', requirements: ['id' => '\d+'])]
 #[IsGranted(CompanyVoter::MANAGE, subject: 'company')]
 final class ClientSettingsController extends AbstractController
 {
+    /** Per section: entity, form, write-only secret fields (form field => setter) and label. */
     private const SECTIONS = [
-        'ais' => ['form' => AiWebhookType::class, 'secrets' => ['secret'], 'label' => 'IA'],
-        'channels' => ['form' => ChannelType::class, 'secrets' => ['bot_token', 'api_key'], 'label' => 'Canal'],
+        'monitors' => ['entity' => Monitor::class, 'form' => MonitorType::class, 'secrets' => [], 'label' => 'Monitor'],
+        'ais' => ['entity' => AiProvider::class, 'form' => AiProviderType::class, 'secrets' => ['secret' => 'setSecretEncrypted'], 'label' => 'IA'],
+        'channels' => ['entity' => Channel::class, 'form' => ChannelType::class, 'secrets' => ['botToken' => 'setBotTokenEncrypted', 'apiKey' => 'setApiKeyEncrypted'], 'label' => 'Canal'],
     ];
 
     public function __construct(
-        private readonly ClientConfigStore $store,
+        private readonly EntityManagerInterface $em,
         private readonly SecretBox $box,
         private readonly RegistrationStore $registrations,
+        private readonly ClientCatalog $catalog,
     ) {
     }
 
-    #[Route('/settings', name: 'admin_client_settings', methods: ['GET'])]
+    #[Route('/settings', name: 'admin_client_settings', methods: ['GET', 'POST'])]
     public function index(Request $request, Company $company): Response
     {
-        [$config, $error] = $this->config($company);
+        $policy = $this->em->getRepository(AlertPolicy::class)->findOneBy(['company' => $company]) ?? new AlertPolicy($company);
+        $form = $this->createForm(AlertPolicyType::class, $policy)->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $this->em->persist($policy);
+            $this->em->flush();
+            $this->catalog->invalidate();
+            $this->addFlash('success', 'Política de alertas salva.');
+
+            return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
+        }
+
+        $items = [];
+        foreach (self::SECTIONS as $section => $spec) {
+            $items[$section] = $this->em->getRepository($spec['entity'])->findBy(['company' => $company], ['code' => 'ASC']);
+        }
 
         return $this->render('admin/settings/index.html.twig', [
             'company' => $company,
-            'config' => $config,
-            'error' => $error,
-            'file' => $company->getSlug() . '.yaml',
+            'policy_form' => $form,
+            'monitors' => $items['monitors'],
+            'ais' => $items['ais'],
+            'channels' => $items['channels'],
             'encryption_ready' => $this->box->isConfigured(),
             'registrations' => $this->registrations->forClient($company->getSlug()),
             // Shown only once, right after it was generated.
             'new_token' => $request->getSession()->getFlashBag()->get('registration_token')[0] ?? null,
-        ]);
+        ], new Response(status: $form->isSubmitted() ? 422 : 200));
     }
 
-    /** Generates a new SDK registration token; only its sha256 hash is kept in the client file. */
+    /** Generates a new registration token for the agents; only its sha256 hash is stored. */
     #[Route('/registration-token', name: 'admin_client_registration_token', methods: ['POST'])]
     public function registrationToken(Request $request, Company $company): Response
     {
         if (!$this->isCsrfTokenValid('registration-token-' . $company->getId(), (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
-        [$config, $error] = $this->config($company);
-        if (null === $error) {
-            $token = bin2hex(random_bytes(32));
-            $config['registration']['token_hash'] = 'sha256:' . hash('sha256', $token);
-            $this->store->save($company->getSlug(), $config);
-            $request->getSession()->getFlashBag()->add('registration_token', $token);
-        }
+        $token = $company->regenerateRegistrationToken();
+        $this->em->flush();
+        $request->getSession()->getFlashBag()->add('registration_token', $token);
 
         return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
     }
@@ -80,132 +102,97 @@ final class ClientSettingsController extends AbstractController
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
         $this->registrations->remove($company->getSlug(), $serviceId);
-        $this->addFlash('success', 'Registro removido. Se o SDK continuar ativo, ele se registra de novo.');
+        $this->addFlash('success', 'Registro removido. Se o agente continuar ativo, ele se registra de novo.');
 
         return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
     }
 
-    #[Route('/{section}/new', name: 'admin_client_item_new', requirements: ['section' => 'ais|channels'], methods: ['GET', 'POST'])]
-    #[Route('/{section}/{itemId}/edit', name: 'admin_client_item_edit', requirements: ['section' => 'ais|channels', 'itemId' => '[a-z0-9-]+'], methods: ['GET', 'POST'])]
+    #[Route('/{section}/new', name: 'admin_client_item_new', requirements: ['section' => 'monitors|ais|channels'], methods: ['GET', 'POST'])]
+    #[Route('/{section}/{itemId}/edit', name: 'admin_client_item_edit', requirements: ['section' => 'monitors|ais|channels', 'itemId' => '[a-z0-9-]+'], methods: ['GET', 'POST'])]
     public function edit(Request $request, Company $company, string $section, ?string $itemId = null): Response
     {
-        [$config, $error] = $this->config($company);
-        if (null !== $error) {
-            $this->addFlash('error', 'O arquivo do cliente está inválido; corrija-o antes de editar.');
+        $spec = self::SECTIONS[$section];
+        $isNew = null === $itemId;
+        $item = $isNew ? new $spec['entity']($company) : $this->find($company, $section, $itemId);
+
+        $form = $this->createForm($spec['form'], $item, ['is_new' => $isNew])->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid() && $this->applySecrets($form, $item, $spec['secrets'])) {
+            if ($isNew) {
+                $this->em->persist($item);
+            }
+            $this->em->flush();
+            $this->catalog->invalidate();
+            $this->addFlash('success', sprintf('%s "%s" salvo.', $spec['label'], $item->getCode()));
 
             return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
         }
-        $isNew = null === $itemId;
-        $index = $isNew ? null : $this->find($config[$section], $itemId);
-        $current = $isNew ? ['enabled' => true] : $config[$section][$index];
-
-        $formData = $current;
-        foreach (self::SECTIONS[$section]['secrets'] as $field) {
-            $formData[$field] = null; // write-only: never sent back to the browser
-        }
-        $form = $this->createForm(self::SECTIONS[$section]['form'], $formData, ['is_new' => $isNew])->handleRequest($request);
-
-        if ($form->isSubmitted() && $form->isValid()) {
-            $item = $this->merge($current, $form, self::SECTIONS[$section]['secrets']);
-            if ($isNew && null !== $this->find($config[$section], $item['id'], false)) {
-                $form->get('id')->addError(new FormError('Já existe um item com esse identificador.'));
-            } else {
-                $isNew ? $config[$section][] = $item : $config[$section][$index] = $item;
-                try {
-                    $this->store->save($company->getSlug(), $config);
-                    $this->addFlash('success', sprintf('%s "%s" salvo.', self::SECTIONS[$section]['label'], $item['id']));
-
-                    return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
-                } catch (InvalidClientConfig $e) {
-                    $form->addError(new FormError($e->getMessage()));
-                } catch (\RuntimeException $e) {
-                    $form->addError(new FormError('Não foi possível cifrar ou gravar: ' . $e->getMessage()));
-                }
-            }
+        if ($form->isSubmitted() && !$isNew) {
+            // Do not keep invalid in-memory changes on a managed entity.
+            $this->em->refresh($item);
         }
 
         return $this->render('admin/settings/item.html.twig', [
             'company' => $company,
             'form' => $form,
             'section' => $section,
-            'label' => self::SECTIONS[$section]['label'],
+            'label' => $spec['label'],
             'is_new' => $isNew,
         ], new Response(status: $form->isSubmitted() ? 422 : 200));
     }
 
-    #[Route('/{section}/{itemId}/delete', name: 'admin_client_item_delete', requirements: ['section' => 'ais|channels', 'itemId' => '[a-z0-9-]+'], methods: ['POST'])]
+    #[Route('/{section}/{itemId}/delete', name: 'admin_client_item_delete', requirements: ['section' => 'monitors|ais|channels', 'itemId' => '[a-z0-9-]+'], methods: ['POST'])]
     public function delete(Request $request, Company $company, string $section, string $itemId): Response
     {
         if (!$this->isCsrfTokenValid('delete-' . $section . '-' . $itemId, (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
-        [$config, $error] = $this->config($company);
-        if (null === $error) {
-            array_splice($config[$section], $this->find($config[$section], $itemId), 1);
-            $this->store->save($company->getSlug(), $config);
-            $this->addFlash('success', 'Item removido.');
-        }
+        $this->em->remove($this->find($company, $section, $itemId));
+        $this->em->flush();
+        $this->catalog->invalidate();
+        $this->addFlash('success', 'Item removido.');
 
         return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
     }
 
-    /** @return array{0: array<string, mixed>, 1: ?string} */
-    private function config(Company $company): array
+    private function find(Company $company, string $section, string $code): CompanyItem
     {
-        if (!$this->store->exists($company->getSlug())) {
-            return [$this->store->blank($company->getSlug(), $company->getName()), null];
-        }
-        try {
-            return [$this->store->load($company->getSlug()), null];
-        } catch (InvalidClientConfig $e) {
-            return [$this->store->blank($company->getSlug(), $company->getName()), $e->getMessage()];
-        }
-    }
-
-    /** @param list<array{id: string}> $items */
-    private function find(array $items, string $id, bool $required = true): ?int
-    {
-        foreach ($items as $i => $item) {
-            if ($item['id'] === $id) {
-                return $i;
-            }
-        }
-        if ($required) {
-            throw $this->createNotFoundException();
-        }
-
-        return null;
+        return $this->em->getRepository(self::SECTIONS[$section]['entity'])->findOneBy(['company' => $company, 'code' => $code])
+            ?? throw $this->createNotFoundException();
     }
 
     /**
-     * @param array<string, mixed> $current
-     * @param list<string> $secretFields
-     * @return array<string, mixed>
+     * Encrypts the write-only secret fields that were filled (blank keeps the stored value), then runs the
+     * rules that depend on them. Returns false and adds form errors when something is wrong.
+     *
+     * @param array<string, string> $secrets form field => setter
      */
-    private function merge(array $current, FormInterface $form, array $secretFields): array
+    private function applySecrets(FormInterface $form, CompanyItem $item, array $secrets): bool
     {
-        $item = $current;
-        foreach ($form->all() as $name => $child) {
-            if ($child->isDisabled()) {
+        foreach ($secrets as $field => $setter) {
+            $plain = (string) $form->get($field)->getData();
+            if ('' === $plain) {
                 continue;
             }
-            $value = $child->getData();
-            if (in_array($name, $secretFields, true)) {
-                if (null !== $value && '' !== $value) {
-                    $item[$name] = $this->box->encrypt((string) $value);
-                }
-                continue;
+            if (!$this->box->isConfigured()) {
+                $form->addError(new FormError('MONITOR_SECRET_KEY não configurada no servidor: não é possível guardar segredos.'));
+
+                return false;
             }
-            $item[$name] = is_string($value) ? trim($value) : $value;
-            if ('' === $item[$name]) {
-                $item[$name] = null;
-            }
+            $item->{$setter}($this->box->encrypt($plain));
         }
-        $item['enabled'] = (bool) ($item['enabled'] ?? false);
-        if (null === ($item['name'] ?? null)) {
-            $item['name'] = '';
+        if ($item instanceof AiProvider && '' === $item->getSecretEncrypted()) {
+            $form->get('secret')->addError(new FormError('Informe o segredo HMAC.'));
+
+            return false;
+        }
+        if ($item instanceof Channel) {
+            foreach ($item->problems() as $problem) {
+                $form->addError(new FormError($problem));
+            }
+
+            return [] === $item->problems();
         }
 
-        return array_filter($item, static fn ($v) => null !== $v);
+        return true;
     }
 }

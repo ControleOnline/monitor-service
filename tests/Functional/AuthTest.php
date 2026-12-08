@@ -102,18 +102,32 @@ final class AuthTest extends WebTestCase
         self::assertSelectorTextContains('.flash.error', 'Empresa desativada');
     }
 
-    public function testWebSetupRunsMigrationsAndCreatesFirstSuperAdminOnce(): void
+    public function testWebSetupNeedsNoTokenAndCreatesFirstSuperAdminOnce(): void
     {
-        $this->client->request('POST', '/setup', ['setup_token' => 'wrong']);
-        self::assertResponseStatusCodeSame(403);
+        $crawler = $this->client->request('GET', '/setup');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('input[name="setup_token"]');
 
-        $this->client->request('POST', '/setup', ['setup_token' => 'test-setup-token', 'email' => 'root@co.test', 'name' => 'Root', 'password' => 'a-very-long-password']);
+        $form = $crawler->selectButton('Instalar')->form(['email' => 'root@co.test', 'name' => 'Root', 'password' => 'a-very-long-password']);
+        $this->client->submit($form);
         self::assertResponseIsSuccessful();
         self::assertAnySelectorTextContains('.flash.success', 'Super-admin criado');
-
-        // Second call does not create another super-admin.
-        $this->client->request('POST', '/setup', ['setup_token' => 'test-setup-token', 'email' => 'other@co.test', 'name' => 'Other', 'password' => 'a-very-long-password']);
         self::assertCount(1, $this->em()->getRepository(User::class)->findBy(['role' => User::ROLE_SUPER_ADMIN]));
+
+        // With a super-admin in place, anonymous visitors are sent to the login page.
+        $this->client->request('GET', '/setup');
+        self::assertResponseRedirects('/login');
+        $this->client->request('POST', '/setup', ['email' => 'other@co.test', 'name' => 'Other', 'password' => 'a-very-long-password']);
+        self::assertResponseRedirects('/login');
+        self::assertCount(1, $this->em()->getRepository(User::class)->findBy(['role' => User::ROLE_SUPER_ADMIN]));
+    }
+
+    public function testSetupRejectsPostWithoutCsrfToken(): void
+    {
+        $this->client->request('POST', '/setup', ['email' => 'root@co.test', 'name' => 'Root', 'password' => 'a-very-long-password']);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertCount(0, $this->em()->getRepository(User::class)->findBy(['role' => User::ROLE_SUPER_ADMIN]));
     }
 
     private function login(string $email, string $password): void

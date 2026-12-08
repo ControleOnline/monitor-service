@@ -5,7 +5,7 @@ namespace App\Monitor;
 use App\ClientDatabase\ClientServerCatalog;
 
 /**
- * Gathers every target of every client from the three sources: the client file (manual monitors),
+ * Gathers every target of every client from the three sources: the monitors registered in the admin,
  * SDK registrations and the client database (cached). Disabled monitors are skipped.
  */
 final class TargetCollector
@@ -17,7 +17,7 @@ final class TargetCollector
     }
 
     /**
-     * @param array<string, array<string, mixed>> $clients validated client configs keyed by slug
+     * @param array<string, array<string, mixed>> $clients client configs keyed by slug (ClientCatalog)
      * @return array<string, Target> keyed by Target::key()
      */
     public function collect(array $clients): array
@@ -46,7 +46,7 @@ final class TargetCollector
     /** @param array<string, Target> $targets */
     private function add(array &$targets, Target $target): void
     {
-        // The first source wins when the same id appears twice (file > SDK > database).
+        // The first source wins when the same id appears twice (admin > SDK > database).
         $targets[$target->key()] ??= $target;
     }
 }

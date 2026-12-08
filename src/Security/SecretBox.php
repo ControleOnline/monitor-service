@@ -1,14 +1,15 @@
 <?php
 
-namespace App\ClientConfig;
+namespace App\Security;
 
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Secrets in client files are never plain text. A secret value is either:
- * - "env(NAME)": read from the environment (.env.local on the server), or
- * - "enc:v1:<base64>": encrypted with libsodium secretbox and MONITOR_SECRET_KEY (base64, 32 bytes).
- * The admin always writes the encrypted form, because it cannot edit .env.local.
+ * Secrets stored in the database are never plain text. A secret value is either:
+ * - "enc:v1:<base64>": encrypted with libsodium secretbox and MONITOR_SECRET_KEY (base64, 32 bytes);
+ *   the admin always writes this form, or
+ * - "env(NAME)": read from the environment (.env.local on the server); only kept for values imported
+ *   from the old client files whose variable was not available at import time.
  */
 final class SecretBox
 {

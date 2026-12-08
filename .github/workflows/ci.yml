@@ -70,10 +70,9 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq lftp
           pip install -q pyftpdlib
-          mkdir -p /tmp/ftp/app/config/clients /tmp/ftp/app/var/cache/prod /tmp/ftp/app/var/monitor/state
+          mkdir -p /tmp/ftp/app/var/cache/prod /tmp/ftp/app/var/monitor/state
           echo 'APP_ENV=prod' > /tmp/ftp/app/.env.local
           echo 'APP_SECRET=ci-only' >> /tmp/ftp/app/.env.local
-          echo 'client: real' > /tmp/ftp/app/config/clients/real.yaml
           echo '{}' > /tmp/ftp/app/var/monitor/state/real.json
           touch /tmp/ftp/app/var/cache/prod/old-container.php
           nohup python -m pyftpdlib -p 2121 -u ci -P ci-only -d /tmp/ftp -w > /tmp/ftp.log 2>&1 &
@@ -92,7 +91,7 @@ jobs:
           test ! -e /tmp/ftp/app/tests
           test ! -e /tmp/ftp/app/var/cache/prod
           grep -q 'APP_SECRET=ci-only' /tmp/ftp/app/.env.local
-          grep -q 'client: real' /tmp/ftp/app/config/clients/real.yaml
+          test ! -e /tmp/ftp/app/config/clients
           test -f /tmp/ftp/app/var/monitor/state/real.json
       - name: Second deploy is incremental
         run: |

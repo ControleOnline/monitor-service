@@ -2,6 +2,7 @@
 
 namespace App\Controller\Admin;
 
+use App\Client\ClientCatalog;
 use App\Entity\Company;
 use App\Form\CompanyType;
 use App\Repository\CompanyRepository;
@@ -19,8 +20,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted(CompanyVoter::ADMINISTER)]
 final class CompanyController extends AbstractController
 {
-    public function __construct(private readonly EntityManagerInterface $em)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly ClientCatalog $catalog,
+    ) {
     }
 
     #[Route('', name: 'admin_company_index', methods: ['GET'])]
@@ -44,11 +47,15 @@ final class CompanyController extends AbstractController
         $company = new Company();
         $form = $this->createForm(CompanyType::class, $company)->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
+            // Every company gets its registration token on creation; the plain value is shown once.
+            $token = $company->regenerateRegistrationToken();
             $this->em->persist($company);
             $this->em->flush();
+            $this->catalog->invalidate();
             $this->addFlash('success', sprintf('Empresa "%s" criada.', $company->getName()));
+            $request->getSession()->getFlashBag()->add('registration_token', $token);
 
-            return $this->redirectToRoute('admin_company_index');
+            return $this->redirectToRoute('admin_client_settings', ['id' => $company->getId()]);
         }
 
         return $this->render('admin/company/form.html.twig', ['form' => $form, 'company' => $company], new Response(status: $form->isSubmitted() ? 422 : 200));
@@ -57,10 +64,11 @@ final class CompanyController extends AbstractController
     #[Route('/{id}/edit', name: 'admin_company_edit', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
     public function edit(Request $request, Company $company): Response
     {
-        // The slug names the client file: it is fixed after creation.
+        // The slug is the client id the agents send and the key of the state files: fixed after creation.
         $form = $this->createForm(CompanyType::class, $company, ['slug_locked' => true])->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             $this->em->flush();
+            $this->catalog->invalidate();
             $this->addFlash('success', 'Empresa atualizada.');
 
             return $this->redirectToRoute('admin_company_index');
@@ -77,6 +85,7 @@ final class CompanyController extends AbstractController
         }
         $company->setActive(!$company->isActive());
         $this->em->flush();
+        $this->catalog->invalidate();
         $this->addFlash('success', $company->isActive() ? 'Empresa reativada.' : 'Empresa desativada.');
 
         return $this->redirectToRoute('admin_company_index');
