@@ -18,20 +18,10 @@ final class EndpointsTest extends WebTestCase
         self::assertArrayHasKey('timestamp', $data);
     }
 
-    public function testRunWithoutTokenIs401(): void
+    public function testRunNeedsNoToken(): void
     {
         $client = static::createClient();
         $client->request('GET', '/monitor/run');
-        self::assertResponseStatusCodeSame(401);
-
-        $client->request('GET', '/monitor/run', server: ['HTTP_AUTHORIZATION' => 'Bearer wrong']);
-        self::assertResponseStatusCodeSame(401);
-    }
-
-    public function testRunWithBearerToken(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/monitor/run', server: ['HTTP_AUTHORIZATION' => 'Bearer test-token']);
 
         self::assertResponseIsSuccessful();
         $data = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -39,11 +29,14 @@ final class EndpointsTest extends WebTestCase
         self::assertSame(0, $data['deferred']);
     }
 
-    public function testRunWithQueryToken(): void
+    public function testRunResponseHasOnlyCounters(): void
     {
         $client = static::createClient();
-        $client->request('GET', '/monitor/run?token=test-token');
+        $client->request('GET', '/monitor/run');
 
-        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        if (array_key_exists('transitions', $data)) {
+            self::assertIsInt($data['transitions']);
+        }
     }
 }

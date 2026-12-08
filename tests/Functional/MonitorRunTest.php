@@ -76,7 +76,7 @@ final class MonitorRunTest extends WebTestCase
         $summary = $this->runMonitor();
         self::assertSame(2, $summary['checked']);
         self::assertSame(0, $summary['failed']);
-        self::assertSame([], $summary['transitions'], 'first UP is not a transition');
+        self::assertSame(0, $summary['transitions'], 'first UP is not a transition');
 
         // Within min_interval nothing is due: no duplicate checks.
         $again = $this->runMonitor();
@@ -101,15 +101,15 @@ final class MonitorRunTest extends WebTestCase
         FakeHttpHandler::$routes[self::SITE_URL] = 'down';
         $first = $this->runMonitor();
         self::assertSame(1, $first['failed']);
-        self::assertSame([], $first['transitions'], 'one failure is not DOWN yet (confirm_failures = 2)');
+        self::assertSame(0, $first['transitions'], 'one failure is not DOWN yet (confirm_failures = 2)');
 
         $this->makeDue();
-        self::assertSame(['acme/site unknown->down'], $this->runMonitor()['transitions']);
+        self::assertSame(1, $this->runMonitor()['transitions']);
         self::assertSame('connection failed', static::getContainer()->get(StateStore::class)->forClient('acme')['site']['last_result']['error']);
 
         $this->makeDue();
         FakeHttpHandler::$routes[self::SITE_URL] = new \GuzzleHttp\Psr7\Response(200);
-        self::assertSame(['acme/site down->up'], $this->runMonitor()['transitions']);
+        self::assertSame(1, $this->runMonitor()['transitions']);
     }
 
     public function testContractReportingDownCountsAsFailure(): void
@@ -187,7 +187,7 @@ final class MonitorRunTest extends WebTestCase
     /** @return array<string, mixed> */
     private function runMonitor(): array
     {
-        $this->client->request('GET', '/monitor/run', server: ['HTTP_AUTHORIZATION' => 'Bearer test-token']);
+        $this->client->request('GET', '/monitor/run');
         self::assertResponseIsSuccessful();
 
         return json_decode((string) $this->client->getResponse()->getContent(), true);

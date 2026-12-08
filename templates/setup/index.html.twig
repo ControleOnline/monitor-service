@@ -7,14 +7,14 @@
     {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
     <p class="muted">Executa as migrations pendentes{% if not has_super_admin %} e cria o primeiro super-admin{% endif %}.</p>
     <form method="post" autocomplete="off">
-        <label for="setup_token">Token de setup (MONITOR_SETUP_TOKEN)</label>
-        <input type="password" id="setup_token" name="setup_token" required>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('setup') }}">
         {% if not has_super_admin %}
-            <label for="name">Nome</label><input id="name" name="name">
-            <label for="email">E-mail</label><input type="email" id="email" name="email">
-            <label for="password">Senha (mínimo 12 caracteres)</label><input type="password" id="password" name="password" autocomplete="new-password">
+            <label for="name">Nome</label><input id="name" name="name" required>
+            <label for="email">E-mail</label><input type="email" id="email" name="email" required>
+            <label for="password">Senha (mínimo 12 caracteres)</label><input type="password" id="password" name="password" autocomplete="new-password" required>
         {% endif %}
-        <p><button type="submit">Executar</button></p>
+        <p><button type="submit">{% if has_super_admin %}Executar migrations{% else %}Instalar{% endif %}</button></p>
     </form>
+    {% if has_super_admin and not app.user %}<p><a href="{{ path('login') }}">Entrar</a></p>{% endif %}
 </div>
 {% endblock %}

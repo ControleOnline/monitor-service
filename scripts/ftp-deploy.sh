@@ -66,7 +66,7 @@ deploy() {
     changed=$(wc -l < "$BUILD/changed.txt")
     echo "Files: $total, to send: $changed"
     if grep -q '^src/Migrations/' "$BUILD/changed.txt"; then
-        echo "::warning::This deploy has new migrations: run them at /setup (temporary MONITOR_SETUP_TOKEN in .env.local)."
+        echo "::warning::This deploy has new migrations: run them at /setup, logged in as super-admin."
     fi
     if [ "${DRY_RUN:-false}" = "true" ]; then
         head -n 200 "$BUILD/changed.txt"
