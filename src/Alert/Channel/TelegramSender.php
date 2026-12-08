@@ -2,7 +2,7 @@
 
 namespace App\Alert\Channel;
 
-use App\ClientConfig\SecretBox;
+use App\Security\SecretBox;
 use GuzzleHttp\Client;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 

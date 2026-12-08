@@ -5,8 +5,13 @@ namespace App\Tests\Functional;
 use App\Alert\AiWebhookNotifier;
 use App\Alert\AlertDispatcher;
 use App\Alert\CircuitBreaker;
-use App\ClientConfig\ClientConfigStore;
-use App\ClientConfig\SecretBox;
+use App\Client\ClientCatalog;
+use App\Entity\AiProvider;
+use App\Entity\AlertPolicy;
+use App\Entity\Channel;
+use App\Entity\Company;
+use App\Entity\Monitor;
+use App\Security\SecretBox;
 use App\Entity\User;
 use App\Monitor\StateStore;
 use App\Monitor\Storage\JsonFileStore;
@@ -37,24 +42,22 @@ final class AlertTest extends WebTestCase
         $this->client->disableReboot();
         $this->resetDatabase();
         $fs = new Filesystem();
-        $fs->remove(static::getContainer()->get(ClientConfigStore::class)->dir());
         $fs->remove(static::getContainer()->get(JsonFileStore::class)->dir());
         $fs->remove(static::getContainer()->getParameter('kernel.project_dir') . '/var/monitor/ratelimit');
         FakeHttpHandler::reset();
         FakeWhatsAppGateway::reset();
 
         $box = static::getContainer()->get(SecretBox::class);
-        $store = static::getContainer()->get(ClientConfigStore::class);
-        $config = $store->blank('acme', 'Acme');
-        $config['alerts']['notify_recovery'] = true;
-        $config['monitors'][] = ['id' => 'site', 'name' => 'Site Acme', 'url' => self::SITE_URL, 'min_interval' => 60];
-        $config['channels'] = [
-            ['id' => 'mail', 'type' => 'email', 'recipients' => ['ops@acme.test']],
-            ['id' => 'tg', 'type' => 'telegram', 'recipients' => ['-100123456'], 'bot_token' => $box->encrypt(self::BOT_TOKEN)],
-            ['id' => 'wa', 'type' => 'whatsapp', 'recipients' => ['5511900000001'], 'provider' => 'unofficial', 'server_url' => 'https://wa.acme.test', 'origin_number' => '5511900000002', 'api_key' => $box->encrypt(self::WA_KEY)],
-        ];
-        $config['ais'] = [['id' => 'investigator', 'webhook_url' => self::AI_URL, 'secret' => $box->encrypt(self::AI_SECRET)]];
-        $store->save('acme', $config);
+        $acme = $this->createCompany('Acme', 'acme');
+        $this->saveConfig(
+            (new AlertPolicy($acme))->setNotifyRecovery(true),
+            (new Monitor($acme))->setCode('site')->setName('Site Acme')->setUrl(self::SITE_URL)->setMinInterval(60),
+            (new Channel($acme))->setCode('mail')->setType('email')->setRecipients(['ops@acme.test']),
+            (new Channel($acme))->setCode('tg')->setType('telegram')->setRecipients(['-100123456'])->setBotTokenEncrypted($box->encrypt(self::BOT_TOKEN)),
+            (new Channel($acme))->setCode('wa')->setType('whatsapp')->setRecipients(['5511900000001'])->setProvider('unofficial')
+                ->setServerUrl('https://wa.acme.test')->setOriginNumber('5511900000002')->setApiKeyEncrypted($box->encrypt(self::WA_KEY)),
+            (new AiProvider($acme))->setCode('investigator')->setWebhookUrl(self::AI_URL)->setSecretEncrypted($box->encrypt(self::AI_SECRET)),
+        );
 
         FakeHttpHandler::$routes[self::SITE_URL] = 'down';
         FakeHttpHandler::$routes[self::TELEGRAM_URL] = FakeHttpHandler::json(['ok' => true]);
@@ -111,7 +114,7 @@ final class AlertTest extends WebTestCase
         $alerts = static::getContainer()->get(StateStore::class)->forClient('acme')['site']['alerts'];
         self::assertCount(7, $alerts);
 
-        $acme = $this->createCompany('Acme', 'acme');
+        $acme = $this->em()->getRepository(Company::class)->findOneBy(['slug' => 'acme']);
         $this->client->loginUser($this->createUser('bob@acme.test', User::ROLE_USER, $acme));
         $this->client->request('GET', sprintf('/admin/company/%d/services/site', $acme->getId()));
         self::assertResponseIsSuccessful();
@@ -162,7 +165,7 @@ final class AlertTest extends WebTestCase
     public function testWhatDoesNotFitTheTimeBudgetIsQueuedAndSentLater(): void
     {
         $dispatcher = static::getContainer()->get(AlertDispatcher::class);
-        $clients = static::getContainer()->get(ClientConfigStore::class)->all()['clients'];
+        $clients = static::getContainer()->get(ClientCatalog::class)->all();
         $transition = ['client' => 'acme', 'id' => 'site', 'from' => 'unknown', 'to' => 'down', 'state' => ['target' => ['name' => 'Site Acme', 'url' => self::SITE_URL], 'status' => 'down', 'history' => []]];
 
         $first = $dispatcher([$transition], $clients, microtime(true) + 1);

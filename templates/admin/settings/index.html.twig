@@ -1,22 +1,75 @@
 {% extends 'base.html.twig' %}
 {% block title %}Configurações · {{ company.name }}{% endblock %}
 {% set channel_labels = {whatsapp: 'WhatsApp', email: 'E-mail', telegram: 'Telegram'} %}
+{% set source_labels = {manual: 'Manual', sdk: 'Healthcheck SDK', database: 'Banco do cliente'} %}
 {% block body %}
 <div class="card">
     <h1>Configurações · {{ company.name }}</h1>
-    <p class="muted">Arquivo do cliente: <code>config/clients/{{ file }}</code>. As mudanças valem na próxima execução do monitor.</p>
-    {% if error %}<div class="flash error">Arquivo inválido: {{ error }}</div>{% endif %}
+    <p class="muted">Tudo fica no banco do monitor. As mudanças valem na próxima execução do monitor.
+        <a href="{{ path('admin_client_users', {id: company.id}) }}">Usuários da empresa</a> ·
+        <a href="{{ path('admin_client_database', {id: company.id}) }}">Banco do cliente</a> ·
+        <a href="{{ path('admin_service_index', {id: company.id}) }}">Serviços</a></p>
     {% if not encryption_ready %}<div class="flash error">MONITOR_SECRET_KEY não configurada no servidor: não é possível salvar segredos.</div>{% endif %}
 </div>
 
 <div class="card">
+    <div class="toolbar"><h1>Token da empresa (agentes de healthcheck)</h1>
+        <form method="post" action="{{ path('admin_client_registration_token', {id: company.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('registration-token-' ~ company.id) }}">
+            <button type="submit" class="secondary">{{ company.hasRegistrationToken ? 'Gerar novo token' : 'Gerar token' }}</button>
+        </form>
+    </div>
+    {% if new_token %}
+        <div class="flash success">Token da empresa (copie agora, ele não será exibido de novo): <code>{{ new_token }}</code><br>
+        Use em <code>HEALTHCHECK_TOKEN</code> com <code>HEALTHCHECK_CLIENT={{ company.slug }}</code> (healthcheck-sdk, healthcheck-wordpress). Um token novo invalida o anterior.</div>
+    {% elseif company.hasRegistrationToken %}
+        <p class="muted">Token configurado (só o hash fica guardado).</p>
+    {% else %}
+        <p class="muted">Sem token: os agentes ainda não conseguem se registrar.</p>
+    {% endif %}
+    {% if registrations is empty %}<p class="empty">Nenhuma instalação registrada.</p>{% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Nome</th><th>URL</th><th>Versão</th><th>Atualizado</th><th></th></tr></thead>
+        <tbody>{% for r in registrations %}
+        <tr><td>{{ r.name }}</td><td>{{ r.url }}</td><td>{{ r.version ?? '—' }} {{ r.environment ?? '' }}</td><td>{{ r.updated_at|date('d/m/Y H:i') }}</td>
+            <td><form method="post" action="{{ path('admin_client_registration_delete', {id: company.id, serviceId: r.id}) }}" style="display:inline">
+                <input type="hidden" name="_token" value="{{ csrf_token('delete-registration-' ~ r.id) }}">
+                <button type="submit" class="secondary">Remover</button></form></td></tr>
+        {% endfor %}</tbody>
+    </table></div>{% endif %}
+</div>
+
+<div class="card" style="max-width:640px">
+    <h1>Política de alertas</h1>
+    {{ form_start(policy_form) }}
+        {{ form_errors(policy_form) }}
+        {{ form_rest(policy_form) }}
+        <p><button type="submit">Salvar política</button></p>
+    {{ form_end(policy_form) }}
+</div>
+
+<div class="card">
+    <div class="toolbar"><h1>Monitores</h1><a class="btn" href="{{ path('admin_client_item_new', {id: company.id, section: 'monitors'}) }}">Novo monitor</a></div>
+    {% if monitors is empty %}<p class="empty">Nenhum monitor cadastrado.</p>{% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Identificador</th><th>URL</th><th>Origem</th><th>Intervalo</th><th>Situação</th><th></th></tr></thead>
+        <tbody>{% for m in monitors %}
+        <tr>
+            <td><code>{{ m.code }}</code> {{ m.name }}</td><td>{{ m.method }} {{ m.url }}</td><td>{{ source_labels[m.source] ?? m.source }}</td><td>{{ m.minInterval }} s</td>
+            <td>{% if m.enabled %}<span class="badge ok">Ativo</span>{% else %}<span class="badge bad">Inativo</span>{% endif %}</td>
+            <td>{% include 'admin/settings/_actions.html.twig' with {section: 'monitors', item: m} %}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>{% endif %}
+</div>
+
+<div class="card">
     <div class="toolbar"><h1>IAs acionadas na queda</h1><a class="btn" href="{{ path('admin_client_item_new', {id: company.id, section: 'ais'}) }}">Nova IA</a></div>
-    {% if config.ais is empty %}<p class="empty">Nenhuma IA cadastrada.</p>{% else %}
+    {% if ais is empty %}<p class="empty">Nenhuma IA cadastrada.</p>{% else %}
     <div class="table-wrap"><table>
         <thead><tr><th>Identificador</th><th>Nome</th><th>Webhook</th><th>Situação</th><th></th></tr></thead>
-        <tbody>{% for ai in config.ais %}
+        <tbody>{% for ai in ais %}
         <tr>
-            <td><code>{{ ai.id }}</code></td><td>{{ ai.name }}</td><td>{{ ai.webhook_url }}</td>
+            <td><code>{{ ai.code }}</code></td><td>{{ ai.name }}</td><td>{{ ai.webhookUrl }}</td>
             <td>{% if ai.enabled %}<span class="badge ok">Ativa</span>{% else %}<span class="badge bad">Inativa</span>{% endif %}</td>
             <td>{% include 'admin/settings/_actions.html.twig' with {section: 'ais', item: ai} %}</td>
         </tr>{% endfor %}</tbody>
@@ -25,51 +78,15 @@
 
 <div class="card">
     <div class="toolbar"><h1>Canais de alerta</h1><a class="btn" href="{{ path('admin_client_item_new', {id: company.id, section: 'channels'}) }}">Novo canal</a></div>
-    {% if config.channels is empty %}<p class="empty">Nenhum canal cadastrado.</p>{% else %}
+    {% if channels is empty %}<p class="empty">Nenhum canal cadastrado.</p>{% else %}
     <div class="table-wrap"><table>
         <thead><tr><th>Identificador</th><th>Tipo</th><th>Destinatários</th><th>Situação</th><th></th></tr></thead>
-        <tbody>{% for channel in config.channels %}
+        <tbody>{% for channel in channels %}
         <tr>
-            <td><code>{{ channel.id }}</code> {{ channel.name }}</td><td>{{ channel_labels[channel.type] }}</td><td>{{ channel.recipients|join(', ') }}</td>
+            <td><code>{{ channel.code }}</code> {{ channel.name }}</td><td>{{ channel_labels[channel.type] }}</td><td>{{ channel.recipients|join(', ') }}</td>
             <td>{% if channel.enabled %}<span class="badge ok">Ativo</span>{% else %}<span class="badge bad">Inativo</span>{% endif %}</td>
             <td>{% include 'admin/settings/_actions.html.twig' with {section: 'channels', item: channel} %}</td>
         </tr>{% endfor %}</tbody>
-    </table></div>{% endif %}
-</div>
-
-<div class="card">
-    <div class="toolbar"><h1>Healthcheck SDK (auto-registro)</h1>
-        <form method="post" action="{{ path('admin_client_registration_token', {id: company.id}) }}">
-            <input type="hidden" name="_token" value="{{ csrf_token('registration-token-' ~ company.id) }}">
-            <button type="submit" class="secondary">{{ config.registration.token_hash ? 'Gerar novo token' : 'Gerar token' }}</button>
-        </form>
-    </div>
-    {% if new_token %}
-        <div class="flash success">Token de registro (copie agora, ele n�o ser� exibido de novo): <code>{{ new_token }}</code><br>
-        Use em <code>HEALTHCHECK_TOKEN</code> com <code>HEALTHCHECK_CLIENT={{ company.slug }}</code>. Um token novo invalida o anterior.</div>
-    {% elseif config.registration.token_hash %}
-        <p class="muted">Token configurado (s� o hash fica guardado).</p>
-    {% else %}
-        <p class="muted">Sem token: instala��es do SDK ainda n�o conseguem se registrar.</p>
-    {% endif %}
-    {% if registrations is empty %}<p class="empty">Nenhuma instala��o registrada.</p>{% else %}
-    <div class="table-wrap"><table>
-        <thead><tr><th>Nome</th><th>URL</th><th>Vers�o</th><th>Atualizado</th><th></th></tr></thead>
-        <tbody>{% for r in registrations %}
-        <tr><td>{{ r.name }}</td><td>{{ r.url }}</td><td>{{ r.version ?? '�' }} {{ r.environment ?? '' }}</td><td>{{ r.updated_at|date('d/m/Y H:i') }}</td>
-            <td><form method="post" action="{{ path('admin_client_registration_delete', {id: company.id, serviceId: r.id}) }}" style="display:inline">
-                <input type="hidden" name="_token" value="{{ csrf_token('delete-registration-' ~ r.id) }}">
-                <button type="submit" class="secondary">Remover</button></form></td></tr>
-        {% endfor %}</tbody>
-    </table></div>{% endif %}
-</div>
-
-<div class="card">
-    <h1>Monitores do arquivo</h1>
-    {% if config.monitors is empty %}<p class="empty">Nenhum monitor manual no arquivo.</p>{% else %}
-    <div class="table-wrap"><table>
-        <thead><tr><th>Identificador</th><th>URL</th><th>Origem</th><th>Intervalo</th></tr></thead>
-        <tbody>{% for m in config.monitors %}<tr><td><code>{{ m.id }}</code> {{ m.name }}</td><td>{{ m.method }} {{ m.url }}</td><td>{{ m.source }}</td><td>{{ m.min_interval }} s</td></tr>{% endfor %}</tbody>
     </table></div>{% endif %}
 </div>
 {% endblock %}

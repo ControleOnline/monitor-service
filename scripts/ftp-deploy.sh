@@ -7,8 +7,8 @@
 # Env: FTP_HOST, FTP_USER, FTP_PASSWORD, FTP_DIR (app folder on the FTP, e.g. /public_html/c3po),
 #      FTP_PORT (optional, 21), DRY_RUN=true to only list what would be sent.
 #
-# Rules: never deletes app files and never touches .env.local, config/clients/* (real client files),
-# var/ (state, cache on disk, locks) except var/cache/prod, which is removed so the container is rebuilt.
+# Rules: never deletes app files and never touches .env.local or var/ (state, cache on disk, locks) except
+# var/cache/prod, which is removed so the container is rebuilt. Client configuration lives in the database only.
 # The server keeps a manifest (.deploy-manifest) with the sha1 of every deployed file.
 # Credentials only go to lftp through its stdin script; never echo them and never use "set -x" here.
 set -euo pipefail
@@ -29,7 +29,6 @@ file_list() {
         find vendor -type f
     } | grep -vE '^(\.github/|\.release/|docs/|tests/|scripts/|var/)' \
       | grep -vE '^(\.gitignore|\.gitattributes|\.gitmodules|\.scrutinizer\.yml|\.env\.test|\.env\.local.*|\.env\.dev|\.editorconfig|bin/phpunit|phpunit\.dist\.xml|AGENTS\.md|FUNDING\.yml|compose.*\.yaml)$' \
-      | grep -vE '^config/clients/' \
       | LC_ALL=C sort -u
 }
 

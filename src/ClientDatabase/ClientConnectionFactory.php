@@ -2,7 +2,7 @@
 
 namespace App\ClientDatabase;
 
-use App\ClientConfig\SecretBox;
+use App\Security\SecretBox;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 

@@ -2,7 +2,7 @@
 
 namespace App\Controller\Admin;
 
-use App\ClientConfig\SecretBox;
+use App\Security\SecretBox;
 use App\ClientDatabase\ClientServerCatalog;
 use App\ClientDatabase\ServerReader;
 use App\Entity\ClientDatabase;

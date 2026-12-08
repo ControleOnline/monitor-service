@@ -2,7 +2,7 @@
 
 namespace App\Alert;
 
-use App\ClientConfig\SecretBox;
+use App\Security\SecretBox;
 use GuzzleHttp\Client;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -26,7 +26,7 @@ final class AiWebhookNotifier
     }
 
     /**
-     * @param array<string, mixed> $ai      AI config from the client file
+     * @param array<string, mixed> $ai      AI config from ClientCatalog (secret still encrypted)
      * @param array<string, mixed> $payload incident context (see AlertDispatcher::payload)
      */
     public function notify(array $ai, array $payload, float $timeout): void
