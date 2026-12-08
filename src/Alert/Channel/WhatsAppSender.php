@@ -2,7 +2,7 @@
 
 namespace App\Alert\Channel;
 
-use App\ClientConfig\SecretBox;
+use App\Security\SecretBox;
 
 final class WhatsAppSender implements ChannelSender
 {

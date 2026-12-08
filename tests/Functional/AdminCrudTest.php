@@ -28,9 +28,11 @@ final class AdminCrudTest extends WebTestCase
         // Super-admin creates the company.
         $this->client->request('GET', '/admin/companies/new');
         $this->client->submitForm('Salvar', ['company[name]' => 'Acme Ltda', 'company[slug]' => 'acme', 'company[active]' => true]);
-        self::assertResponseRedirects('/admin/companies');
         $acme = $this->em()->getRepository(Company::class)->findOneBy(['slug' => 'acme']);
         self::assertNotNull($acme);
+        // Straight to the company settings, where its registration token is shown once.
+        self::assertResponseRedirects(sprintf('/admin/company/%d/settings', $acme->getId()));
+        self::assertTrue($acme->hasRegistrationToken());
 
         // ...and a company-admin of that company.
         $this->client->request('GET', '/admin/users/new');

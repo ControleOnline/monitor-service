@@ -46,7 +46,7 @@ final class AlertDispatcher
 
     /**
      * @param list<array<string, mixed>> $transitions from StateStore::apply
-     * @param array<string, array<string, mixed>> $clients validated client configs
+     * @param array<string, array<string, mixed>> $clients client configs (ClientCatalog)
      * @return array{alerts: array<string, int>}
      */
     public function __invoke(array $transitions, array $clients, float $deadline): array

@@ -17,7 +17,6 @@
 ###< phpunit/phpunit ###
 
 ###> monitor ###
-# Real client files may contain secrets: only the example is versioned.
-/config/clients/*
-!/config/clients/example.yaml
+# Client configuration lives in the database (monitor-service#22): config/clients/ must never come back.
+/config/clients/
 ###< monitor ###
