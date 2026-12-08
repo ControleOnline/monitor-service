@@ -8,11 +8,13 @@ use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * A client of the monitor. Its slug names the client file in config/clients/<slug>.yaml.
+ * A client of the monitor. Everything about it (alert policy, monitors, AIs, channels, users) lives in the
+ * database. The slug is the client id the healthcheck agents send (HEALTHCHECK_CLIENT).
  */
 #[ORM\Entity(repositoryClass: CompanyRepository::class)]
 #[ORM\Table(name: 'companies')]
 #[ORM\UniqueConstraint(name: 'companies_slug_unique', columns: ['slug'])]
+#[ORM\UniqueConstraint(name: 'companies_registration_token_unique', columns: ['registration_token_hash'])]
 #[UniqueEntity('slug')]
 class Company
 {
@@ -36,6 +38,10 @@ class Company
 
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
+
+    /** "sha256:<hex>" of the registration token used by the healthcheck agents. The token itself is never stored. */
+    #[ORM\Column(length: 71, nullable: true)]
+    private ?string $registrationTokenHash = null;
 
     public function __construct(string $name = '', string $slug = '')
     {
@@ -88,6 +94,33 @@ class Company
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function getRegistrationTokenHash(): ?string
+    {
+        return $this->registrationTokenHash;
+    }
+
+    public function hasRegistrationToken(): bool
+    {
+        return null !== $this->registrationTokenHash;
+    }
+
+    /**
+     * Generates a new registration token, keeps only its hash and returns the plain value, which must be
+     * shown once and never stored or logged. A new token invalidates the previous one.
+     */
+    public function regenerateRegistrationToken(): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $this->registrationTokenHash = self::hashToken($token);
+
+        return $token;
+    }
+
+    public static function hashToken(string $token): string
+    {
+        return 'sha256:' . hash('sha256', $token);
     }
 
     public function __toString(): string

@@ -3,7 +3,7 @@
 namespace App\Tests\Functional;
 
 use App\Cache\StaleCache;
-use App\ClientConfig\SecretBox;
+use App\Security\SecretBox;
 use App\Entity\ClientDatabase;
 use App\Entity\User;
 use App\Tests\Support\DatabaseTrait;

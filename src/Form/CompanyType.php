@@ -17,7 +17,7 @@ final class CompanyType extends AbstractType
             ->add('name', TextType::class, ['label' => 'Nome'])
             ->add('slug', TextType::class, [
                 'label' => 'Identificador',
-                'help' => 'Nome do arquivo config/clients/<identificador>.yaml. Minúsculas, números e hífen.',
+                'help' => 'Id do cliente usado pelos agentes (HEALTHCHECK_CLIENT). Minúsculas, números e hífen; não muda depois.',
                 'disabled' => $options['slug_locked'],
             ])
             ->add('active', CheckboxType::class, ['label' => 'Ativa', 'required' => false]);
