@@ -59,6 +59,26 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertStringNotContainsString('server-password', $html);
     }
 
+    public function testServersWithHealthUriAreChecked(): void
+    {
+        $path = static::getContainer()->getParameter('kernel.project_dir') . '/var/test-client.db';
+        $c = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $path]);
+        $c->executeStatement('ALTER TABLE servers ADD COLUMN health_uri VARCHAR(2048)');
+        $c->executeStatement("INSERT INTO servers (id, driver, host, user, password, health_uri) VALUES (2, 'ssh', 'ssh-internal.local', 'u', 'p', 'https://status.acme.test/health'), (3, 'ftp', 'ftp-internal.local', 'u', 'p', 'ftp://files.acme.test/'), (4, 'ssh', 'x.local', 'u', 'p', '')");
+        $c->close();
+
+        $services = static::getContainer()->get(\App\ClientDatabase\ServerReader::class)->read([
+            'host' => 'mysql.acme.test', 'port' => 3306, 'db_name' => 'acme_master', 'username' => 'ro', 'password' => '',
+            'url_template' => 'https://{app_host}/health', 'only_installed' => true,
+        ]);
+
+        $byId = array_column($services, null, 'id');
+        self::assertSame(['tenancy-1', 'server-2'], array_keys($byId));
+        self::assertSame('https://status.acme.test/health', $byId['server-2']['url']);
+        self::assertSame('status.acme.test', $byId['server-2']['name']);
+        self::assertSame('ssh', $byId['server-2']['server_driver']);
+    }
+
     public function testRunUsesCacheAndSurvivesClientDatabaseDown(): void
     {
         $acme = $this->createCompany('Acme', 'acme');
