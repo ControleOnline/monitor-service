@@ -45,10 +45,11 @@ services:
             $defaultLifetime: 0
             $directory: '%kernel.project_dir%/var/monitor/ratelimit'
 
-    # Alerts and AI webhooks run right after the checks of /monitor/run.
+    # Alerts, AI webhooks and Paperclip issues run right after the checks of /monitor/run.
     App\Monitor\RunCycle:
         calls:
             - afterChecks: ['@App\Alert\AlertDispatcher']
+            - afterChecks: ['@App\Paperclip\IncidentReporter']
 
     # Guzzle handler used by the checker, the Telegram sender and the AI webhook (replaced by a fake in tests).
     monitor.http_handler:

@@ -17,6 +17,8 @@ final class Target
         public readonly array $expectedStatus = [200],
         public readonly int $minInterval = 60,
         public readonly bool $contract = false,
+        /** monitor_type of the tenancy/server (wordpress, api, app...), when the client database has it. */
+        public readonly ?string $type = null,
     ) {
     }
 
@@ -36,6 +38,7 @@ final class Target
             'method' => $this->method,
             'contract' => $this->contract,
             'min_interval' => $this->minInterval,
+            'type' => $this->type,
         ];
     }
 }
