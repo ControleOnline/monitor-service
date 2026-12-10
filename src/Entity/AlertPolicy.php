@@ -9,7 +9,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * How a company is alerted. A company without a row uses the defaults below.
  */
 #[ORM\Entity]
-#[ORM\Table(name: 'alert_policies')]
+#[ORM\Table(name: 'monitor_alert_policies')]
 #[ORM\UniqueConstraint(name: 'alert_policies_company_unique', columns: ['company_id'])]
 class AlertPolicy
 {

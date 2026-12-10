@@ -57,7 +57,7 @@ final class MonitorRegisterController
     private function clientForToken(string $token): ?string
     {
         $slug = $this->readonly->fetchOne(
-            'SELECT slug FROM companies WHERE registration_token_hash = :hash AND active = :active',
+            'SELECT slug FROM monitor_companies WHERE registration_token_hash = :hash AND active = :active',
             ['hash' => Company::hashToken($token), 'active' => true],
             ['active' => ParameterType::BOOLEAN],
         );

@@ -12,7 +12,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * database. The slug is the client id the healthcheck agents send (HEALTHCHECK_CLIENT).
  */
 #[ORM\Entity(repositoryClass: CompanyRepository::class)]
-#[ORM\Table(name: 'companies')]
+#[ORM\Table(name: 'monitor_companies')]
 #[ORM\UniqueConstraint(name: 'companies_slug_unique', columns: ['slug'])]
 #[ORM\UniqueConstraint(name: 'companies_registration_token_unique', columns: ['registration_token_hash'])]
 #[UniqueEntity('slug')]

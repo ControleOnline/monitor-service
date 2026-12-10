@@ -76,13 +76,13 @@ final class LegacyClientImporterTest extends KernelTestCase
         $wa = array_values(array_filter($acme['channels'], static fn ($c) => 'wa' === $c['id']))[0];
         self::assertStringStartsWith('enc:v1:', $wa['api_key'], 'env() secrets are encrypted on import');
         self::assertSame('legacy-whatsapp-key', $box->reveal($wa['api_key']));
-        self::assertSame($tokenHash, $connection->fetchOne("SELECT registration_token_hash FROM companies WHERE slug = 'acme'"));
+        self::assertSame($tokenHash, $connection->fetchOne("SELECT registration_token_hash FROM monitor_companies WHERE slug = 'acme'"));
 
         // Running again (e.g. the broken file was fixed) never duplicates rows.
         file_put_contents($this->dir . '/acme.yaml', "client: acme\nmonitors:\n  - { id: site, url: 'https://changed.acme.test/' }\n");
         (new LegacyClientImporter($connection, $box, $this->dir))->import();
-        self::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM monitors'));
-        self::assertSame('https://site.acme.test/', $connection->fetchOne('SELECT url FROM monitors'));
+        self::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM monitor_monitors'));
+        self::assertSame('https://site.acme.test/', $connection->fetchOne('SELECT url FROM monitor_monitors'));
     }
 
     public function testMissingDirectoryIsANoop(): void

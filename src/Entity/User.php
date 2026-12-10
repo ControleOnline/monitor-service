@@ -13,7 +13,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Admin user. Super-admins may have no company; every other user belongs to exactly one company.
  */
 #[ORM\Entity(repositoryClass: UserRepository::class)]
-#[ORM\Table(name: 'users')]
+#[ORM\Table(name: 'monitor_users')]
 #[ORM\UniqueConstraint(name: 'users_email_unique', columns: ['email'])]
 #[ORM\Index(name: 'users_company_id_idx', columns: ['company_id'])]
 #[UniqueEntity('email')]
