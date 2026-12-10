@@ -12,6 +12,9 @@
 {% if not app.user.superAdmin and is_granted('COMPANY_MANAGE', app.user.company) %}
     <a href="{{ path('admin_client_settings', {id: app.user.company.id}) }}" class="{{ route starts with 'admin_client' ? 'active' }}">Configurações</a>
 {% endif %}
+{% if is_granted('ROLE_SUPER_ADMIN') %}
+    <a href="{{ path('admin_settings') }}" class="{{ route starts with 'admin_settings' ? 'active' }}">Configurações</a>
+{% endif %}
 <a href="{{ path('home') }}">API</a>
 <span class="muted">{{ app.user.name }}</span>
 <form method="post" action="{{ path('logout') }}" style="display:inline">

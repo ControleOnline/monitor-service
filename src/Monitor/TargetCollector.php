@@ -41,7 +41,7 @@ final class TargetCollector
                     continue;
                 }
                 // monitor_frequency (minutes) of the tenancy/server: checked at most once per interval; cron stays every minute.
-                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', minInterval: 60 * max(1, (int) ($s['frequency'] ?? 1)), contract: self::isHealthcheckPath($s['url'])));
+                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', minInterval: 60 * max(1, (int) ($s['frequency'] ?? 1)), contract: self::isHealthcheckPath($s['url']), type: $s['type'] ?? null));
             }
         }
 
