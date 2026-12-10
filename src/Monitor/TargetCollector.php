@@ -40,7 +40,8 @@ final class TargetCollector
                 if (false === ($s['monitored'] ?? true)) {
                     continue;
                 }
-                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', contract: str_ends_with(rtrim($s['url'], '/'), '/health')));
+                // monitor_frequency (minutes) of the tenancy/server: checked at most once per interval; cron stays every minute.
+                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', minInterval: 60 * max(1, (int) ($s['frequency'] ?? 1)), contract: str_ends_with(rtrim($s['url'], '/'), '/health')));
             }
         }
 

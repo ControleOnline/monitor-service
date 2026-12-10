@@ -109,6 +109,37 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertStringNotContainsString('DOWN', $html);
     }
 
+    public function testMonitorFrequencyIsTheMinimumIntervalBetweenChecks(): void
+    {
+        $path = static::getContainer()->getParameter('kernel.project_dir') . '/var/test-client.db';
+        $c = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $path]);
+        $c->executeStatement('ALTER TABLE tenancies ADD COLUMN monitor_frequency INTEGER NOT NULL DEFAULT 1');
+        $c->executeStatement('ALTER TABLE servers ADD COLUMN monitor_frequency INTEGER NOT NULL DEFAULT 1');
+        $c->executeStatement('ALTER TABLE servers ADD COLUMN health_uri VARCHAR(2048)');
+        $c->executeStatement('UPDATE tenancies SET monitor_frequency = 5 WHERE id = 1');
+        $c->executeStatement("INSERT INTO servers (id, driver, host, user, password, health_uri, monitor_frequency) VALUES (2, 'ssh', 'x.local', 'u', 'p', 'https://status.acme.test/health', 15)");
+        $c->close();
+
+        $acme = $this->createCompany('Acme', 'acme');
+        $this->createDatabase($acme);
+        $summary = $this->runMonitor();
+        self::assertSame(2, $summary['checked']);
+
+        $states = static::getContainer()->get(\App\Monitor\StateStore::class)->forClient('acme');
+        self::assertSame(300, $states['tenancy-1']['target']['min_interval']);
+        self::assertSame(900, $states['server-2']['target']['min_interval']);
+
+        // Next cron minute: nothing is due yet.
+        $summary = $this->runMonitor();
+        self::assertSame(0, $summary['due']);
+
+        $this->client->loginUser($this->createUser('ana@acme.test', User::ROLE_COMPANY_ADMIN, $acme));
+        $this->client->request('GET', sprintf('/admin/company/%d/services', $acme->getId()));
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('a cada 5 min', $html);
+        self::assertStringContainsString('a cada 15 min', $html);
+    }
+
     public function testWithoutMonitoredColumnEveryTenancyIsMonitored(): void
     {
         $services = static::getContainer()->get(\App\ClientDatabase\ServerReader::class)->read([
@@ -118,6 +149,7 @@ final class ClientDatabaseTest extends WebTestCase
 
         self::assertSame(['tenancy-1', 'tenancy-2'], array_column($services, 'id'));
         self::assertSame([true, true], array_column($services, 'monitored'));
+        self::assertSame([1, 1], array_column($services, 'frequency'));
     }
 
     public function testServiceListIsReadAgainAfterTheCompanyOrGlobalInterval(): void
