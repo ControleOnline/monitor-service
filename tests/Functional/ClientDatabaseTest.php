@@ -120,6 +120,31 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertSame([true, true], array_column($services, 'monitored'));
     }
 
+    public function testServiceListIsReadAgainAfterTheCompanyOrGlobalInterval(): void
+    {
+        $acme = $this->createCompany('Acme', 'acme');
+        $this->createDatabase($acme);
+        $this->runMonitor();
+        $connections = FakeClientConnectionFactory::$connections;
+
+        // Global default (1 hour): a 10 minute old list is still used.
+        $this->ageCache('servers.acme', 600);
+        $this->ageCache('client_databases', 0);
+        $this->runMonitor();
+        self::assertSame($connections, FakeClientConnectionFactory::$connections);
+
+        // Company interval of 5 minutes: the same list is now too old and the database is read again.
+        $db = $this->em()->getRepository(ClientDatabase::class)->findOneBy(['company' => $acme]);
+        $this->em()->flush($db->setRefreshMinutes(5));
+        static::getContainer()->get(\App\ClientDatabase\ClientServerCatalog::class)->invalidate('acme');
+        $this->runMonitor();
+        $connections = FakeClientConnectionFactory::$connections;
+        $this->ageCache('servers.acme', 600);
+        $this->ageCache('client_databases', 0);
+        $this->runMonitor();
+        self::assertSame($connections + 1, FakeClientConnectionFactory::$connections);
+    }
+
     public function testRunUsesCacheAndSurvivesClientDatabaseDown(): void
     {
         $acme = $this->createCompany('Acme', 'acme');
@@ -190,6 +215,16 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertResponseIsSuccessful();
 
         return json_decode((string) $this->client->getResponse()->getContent(), true);
+    }
+
+    private function ageCache(string $key, int $seconds): void
+    {
+        $pool = static::getContainer()->get('monitor.disk_cache');
+        $normalized = preg_replace('/[^A-Za-z0-9_.]/', '_', $key) . '.' . substr(hash('sha256', $key), 0, 8);
+        $item = $pool->getItem($normalized);
+        $entry = $item->get();
+        $entry['storedAt'] = time() - $seconds;
+        $pool->save($item->set($entry));
     }
 
     private function expireCache(string $key): void
