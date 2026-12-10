@@ -154,6 +154,22 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertSame([1, 1], array_column($services, 'frequency'));
     }
 
+    public function testTenancyWithoutTypeIsGuessedAndApiIsCheckedOnHealth(): void
+    {
+        $path = static::getContainer()->getParameter('kernel.project_dir') . '/var/test-client.db';
+        $c = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $path]);
+        $c->executeStatement("INSERT INTO tenancies (id, app_host, server_id, installation_status) VALUES (9, 'api.acme.test', 1, 'installed')");
+        $c->close();
+        $services = static::getContainer()->get(\App\ClientDatabase\ServerReader::class)->read([
+            'host' => 'mysql.acme.test', 'port' => 3306, 'db_name' => 'acme_master', 'username' => 'ro', 'password' => '',
+            'url_template' => 'https://{app_host}/', 'only_installed' => true,
+        ]);
+        $byId = array_column($services, null, 'id');
+
+        self::assertSame(['api', 'https://api.acme.test/health'], [$byId['tenancy-9']['type'], $byId['tenancy-9']['url']]);
+        self::assertSame(['app', 'https://app.acme.test/'], [$byId['tenancy-1']['type'], $byId['tenancy-1']['url']]);
+    }
+
     public function testServiceListIsReadAgainAfterTheCompanyOrGlobalInterval(): void
     {
         $acme = $this->createCompany('Acme', 'acme');
