@@ -23,8 +23,8 @@ final class AuthTest extends WebTestCase
     {
         $tables = $this->em()->getConnection()->createSchemaManager()->listTableNames();
 
-        self::assertContains('companies', $tables);
-        self::assertContains('users', $tables);
+        self::assertContains('monitor_companies', $tables);
+        self::assertContains('monitor_users', $tables);
     }
 
     public function testAdminRequiresLogin(): void

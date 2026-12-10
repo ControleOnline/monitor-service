@@ -12,7 +12,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * services self-registered by the healthcheck SDK come from their own sources and are not rows here.
  */
 #[ORM\Entity]
-#[ORM\Table(name: 'monitors')]
+#[ORM\Table(name: 'monitor_monitors')]
 #[ORM\UniqueConstraint(name: 'monitors_company_code_unique', columns: ['company_id', 'code'])]
 #[UniqueEntity(fields: ['company', 'code'], message: 'Já existe um item com esse identificador.', errorPath: 'code')]
 class Monitor implements CompanyItem

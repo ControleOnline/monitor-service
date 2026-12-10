@@ -171,7 +171,7 @@ final class MonitorRunTest extends WebTestCase
         $token = $crawler->filter('.flash.success code')->first()->text();
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $token);
         // Only the hash is stored.
-        $row = $this->em()->getConnection()->fetchAssociative('SELECT * FROM companies WHERE slug = :s', ['s' => 'acme']);
+        $row = $this->em()->getConnection()->fetchAssociative('SELECT * FROM monitor_companies WHERE slug = :s', ['s' => 'acme']);
         self::assertSame(Company::hashToken($token), $row['registration_token_hash']);
         self::assertStringNotContainsString($token, json_encode($row));
 
@@ -219,7 +219,7 @@ final class MonitorRunTest extends WebTestCase
 
         // A row written behind the admin's back is not seen while the cached catalog is fresh...
         $connection = $this->em()->getConnection();
-        $connection->insert('monitors', [
+        $connection->insert('monitor_monitors', [
             'company_id' => $this->acme->getId(), 'code' => 'new', 'name' => 'New', 'url' => 'https://new.acme.test/', 'method' => 'GET',
             'timeout' => 5, 'expected_status' => '[200]', 'min_interval' => 60, 'source' => 'manual', 'contract' => 0, 'enabled' => 1,
         ]);
@@ -233,7 +233,7 @@ final class MonitorRunTest extends WebTestCase
 
         // Database broken or down when the TTL expires: the last good copy keeps the monitor running.
         $expired = new ClientCatalog(static::getContainer()->get(StaleCache::class), $connection, 0);
-        $this->dropTable('monitors');
+        $this->dropTable('monitor_monitors');
         self::assertCount(2, $expired->all()['acme']['monitors']);
         self::assertArrayHasKey(ClientCatalog::CACHE_KEY, $expired->errors());
     }

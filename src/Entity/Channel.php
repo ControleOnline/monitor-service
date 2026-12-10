@@ -13,7 +13,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * (enc:v1:, SecretBox) and never shown back.
  */
 #[ORM\Entity]
-#[ORM\Table(name: 'channels')]
+#[ORM\Table(name: 'monitor_channels')]
 #[ORM\UniqueConstraint(name: 'channels_company_code_unique', columns: ['company_id', 'code'])]
 #[UniqueEntity(fields: ['company', 'code'], message: 'Já existe um item com esse identificador.', errorPath: 'code')]
 class Channel implements CompanyItem

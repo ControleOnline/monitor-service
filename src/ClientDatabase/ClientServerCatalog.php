@@ -99,7 +99,7 @@ final class ClientServerCatalog
         return $this->cache->get(self::CONNECTIONS_KEY, $this->ttl, function (): array {
             $rows = $this->readonly->fetchAllAssociative(
                 'SELECT c.slug AS company, d.host, d.port, d.db_name, d.username, d.password_encrypted AS password, d.url_template, d.only_installed, d.refresh_minutes
-                 FROM client_databases d INNER JOIN companies c ON c.id = d.company_id WHERE c.active = :active',
+                 FROM monitor_client_databases d INNER JOIN monitor_companies c ON c.id = d.company_id WHERE c.active = :active',
                 ['active' => true],
                 ['active' => \Doctrine\DBAL\ParameterType::BOOLEAN],
             );

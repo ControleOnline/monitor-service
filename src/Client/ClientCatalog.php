@@ -60,7 +60,7 @@ final class ClientCatalog
         $clients = [];
         $slugs = [];
         $companies = $db->fetchAllAssociative(
-            'SELECT id, slug, name FROM companies WHERE active = :active ORDER BY slug',
+            'SELECT id, slug, name FROM monitor_companies WHERE active = :active ORDER BY slug',
             ['active' => true],
             ['active' => ParameterType::BOOLEAN],
         );
@@ -83,7 +83,7 @@ final class ClientCatalog
             return [];
         }
 
-        foreach ($db->fetchAllAssociative('SELECT * FROM alert_policies') as $p) {
+        foreach ($db->fetchAllAssociative('SELECT * FROM monitor_alert_policies') as $p) {
             if ($slug = $slugs[(int) $p['company_id']] ?? null) {
                 $clients[$slug]['alerts'] = [
                     'confirm_failures' => (int) $p['confirm_failures'],
@@ -92,7 +92,7 @@ final class ClientCatalog
                 ];
             }
         }
-        foreach ($db->fetchAllAssociative('SELECT * FROM monitors ORDER BY code') as $m) {
+        foreach ($db->fetchAllAssociative('SELECT * FROM monitor_monitors ORDER BY code') as $m) {
             if ($slug = $slugs[(int) $m['company_id']] ?? null) {
                 $clients[$slug]['monitors'][] = [
                     'id' => $m['code'],
@@ -108,7 +108,7 @@ final class ClientCatalog
                 ];
             }
         }
-        foreach ($db->fetchAllAssociative('SELECT * FROM ai_providers ORDER BY code') as $a) {
+        foreach ($db->fetchAllAssociative('SELECT * FROM monitor_ai_providers ORDER BY code') as $a) {
             if ($slug = $slugs[(int) $a['company_id']] ?? null) {
                 $clients[$slug]['ais'][] = [
                     'id' => $a['code'],
@@ -119,7 +119,7 @@ final class ClientCatalog
                 ];
             }
         }
-        foreach ($db->fetchAllAssociative('SELECT * FROM channels ORDER BY code') as $c) {
+        foreach ($db->fetchAllAssociative('SELECT * FROM monitor_channels ORDER BY code') as $c) {
             if ($slug = $slugs[(int) $c['company_id']] ?? null) {
                 $clients[$slug]['channels'][] = [
                     'id' => $c['code'],

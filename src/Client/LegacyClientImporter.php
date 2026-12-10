@@ -69,14 +69,14 @@ final class LegacyClientImporter
         $hash = $raw['registration']['token_hash'] ?? null;
         if (is_string($hash) && preg_match('/^sha256:[0-9a-f]{64}$/', $hash)) {
             $this->connection->executeStatement(
-                'UPDATE companies SET registration_token_hash = :hash WHERE id = :id AND registration_token_hash IS NULL',
+                'UPDATE ' . $this->table('companies') . ' SET registration_token_hash = :hash WHERE id = :id AND registration_token_hash IS NULL',
                 ['hash' => $hash, 'id' => $companyId],
             );
         }
 
         $alerts = is_array($raw['alerts'] ?? null) ? $raw['alerts'] : [];
-        if (!$this->exists('alert_policies', $companyId)) {
-            $this->connection->insert('alert_policies', [
+        if (!$this->exists($this->table('alert_policies'), $companyId)) {
+            $this->connection->insert($this->table('alert_policies'), [
                 'company_id' => $companyId,
                 'confirm_failures' => max(1, min(10, (int) ($alerts['confirm_failures'] ?? 2))),
                 'notify_recovery' => (bool) ($alerts['notify_recovery'] ?? true),
@@ -86,12 +86,12 @@ final class LegacyClientImporter
 
         foreach ($this->items($raw, 'monitors') as $m) {
             $url = $m['url'] ?? null;
-            if (!$this->isHttpUrl($url) || $this->exists('monitors', $companyId, $m['id'])) {
+            if (!$this->isHttpUrl($url) || $this->exists($this->table('monitors'), $companyId, $m['id'])) {
                 ++$counts['skipped'];
                 continue;
             }
             $expected = $m['expected_status'] ?? [200];
-            $this->connection->insert('monitors', [
+            $this->connection->insert($this->table('monitors'), [
                 'company_id' => $companyId,
                 'code' => $m['id'],
                 'name' => (string) ($m['name'] ?? ''),
@@ -109,11 +109,11 @@ final class LegacyClientImporter
 
         foreach ($this->items($raw, 'ais') as $ai) {
             $secret = $this->secret($ai['secret'] ?? null);
-            if (!$this->isHttpUrl($ai['webhook_url'] ?? null, true) || null === $secret || $this->exists('ai_providers', $companyId, $ai['id'])) {
+            if (!$this->isHttpUrl($ai['webhook_url'] ?? null, true) || null === $secret || $this->exists($this->table('ai_providers'), $companyId, $ai['id'])) {
                 ++$counts['skipped'];
                 continue;
             }
-            $this->connection->insert('ai_providers', [
+            $this->connection->insert($this->table('ai_providers'), [
                 'company_id' => $companyId,
                 'code' => $ai['id'],
                 'name' => (string) ($ai['name'] ?? ''),
@@ -126,11 +126,11 @@ final class LegacyClientImporter
 
         foreach ($this->items($raw, 'channels') as $c) {
             $recipients = array_values(array_map('strval', is_array($c['recipients'] ?? null) ? $c['recipients'] : []));
-            if (!in_array($c['type'] ?? null, Channel::TYPES, true) || [] === $recipients || $this->exists('channels', $companyId, $c['id'])) {
+            if (!in_array($c['type'] ?? null, Channel::TYPES, true) || [] === $recipients || $this->exists($this->table('channels'), $companyId, $c['id'])) {
                 ++$counts['skipped'];
                 continue;
             }
-            $this->connection->insert('channels', [
+            $this->connection->insert($this->table('channels'), [
                 'company_id' => $companyId,
                 'code' => $c['id'],
                 'type' => $c['type'],
@@ -152,11 +152,11 @@ final class LegacyClientImporter
 
     private function companyId(string $slug, string $name): int
     {
-        $id = $this->connection->fetchOne('SELECT id FROM companies WHERE slug = :slug', ['slug' => $slug]);
+        $id = $this->connection->fetchOne('SELECT id FROM ' . $this->table('companies') . ' WHERE slug = :slug', ['slug' => $slug]);
         if (false !== $id) {
             return (int) $id;
         }
-        $this->connection->insert('companies', [
+        $this->connection->insert($this->table('companies'), [
             'name' => mb_substr($name, 0, 120),
             'slug' => $slug,
             'active' => true,
@@ -229,5 +229,11 @@ final class LegacyClientImporter
         if ($this->deleteImported) {
             @unlink($path);
         }
+    }
+
+    /** Table name: monitor_<name> since monitor-service#47, the old name while older migrations run. */
+    private function table(string $name): string
+    {
+        return $this->connection->createSchemaManager()->tablesExist(['monitor_' . $name]) ? 'monitor_' . $name : $name;
     }
 }
