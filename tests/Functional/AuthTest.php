@@ -50,6 +50,23 @@ final class AuthTest extends WebTestCase
         self::assertResponseRedirects('/login');
     }
 
+    public function testAnonymousAdminGoesToLoginAndComesBackToAdmin(): void
+    {
+        $company = $this->createCompany('Acme', 'acme');
+        $this->createUser('ana@acme.test', User::ROLE_USER, $company);
+
+        // "/" is the API documentation, not the panel: no redirect.
+        $this->client->request('GET', '/');
+        self::assertResponseIsSuccessful();
+
+        $this->client->request('GET', '/admin');
+        self::assertResponseRedirects('/login');
+        $this->login('ana@acme.test', 'correct-horse-battery');
+
+        // Target path saved by the firewall when /admin was refused.
+        self::assertResponseRedirects('http://localhost/admin');
+    }
+
     public function testPasswordIsHashed(): void
     {
         $user = $this->createUser('root@co.test', User::ROLE_SUPER_ADMIN, null);
