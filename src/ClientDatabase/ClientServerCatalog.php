@@ -48,6 +48,21 @@ final class ClientServerCatalog
         return $this->cache->get('servers.' . $db['company'], $this->ttl, fn () => $this->reader->read($db), $forceRefresh) ?? [];
     }
 
+    /**
+     * Client database services of one company that are not monitored (tenancies.monitored = 0), from the cache.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function unmonitored(string $slug): array
+    {
+        $db = $this->connections()[$slug] ?? null;
+        if (null === $db) {
+            return [];
+        }
+
+        return array_values(array_filter($this->forCompany($db), static fn (array $s) => false === ($s['monitored'] ?? true)));
+    }
+
     /** @param list<array<string, mixed>> $services */
     public function store(string $slug, array $services): void
     {

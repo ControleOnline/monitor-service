@@ -4,7 +4,27 @@
 {% block body %}
 <div class="card">
     <h1>Serviços · {{ company.name }}</h1>
-    {% if services is empty %}
+    <p class="tabs">
+        {% if tab == 'monitored' %}<strong>Monitorados ({{ services|length }})</strong>{% else %}<a href="{{ path('admin_service_index', {id: company.id}) }}">Monitorados ({{ services|length }})</a>{% endif %}
+        ·
+        {% if tab == 'unmonitored' %}<strong>Não monitorados ({{ unmonitored|length }})</strong>{% else %}<a href="{{ path('admin_service_index', {id: company.id, tab: 'unmonitored'}) }}">Não monitorados ({{ unmonitored|length }})</a>{% endif %}
+    </p>
+    {% if tab == 'unmonitored' %}
+        {% if unmonitored is empty %}
+            <p class="empty">Nenhum serviço fora do monitoramento.</p>
+        {% else %}
+        <p class="muted">Domínios marcados com <code>monitored = 0</code> no banco do cliente: não são checados e não geram alertas.</p>
+        <div class="table-wrap"><table>
+            <thead><tr><th>Serviço</th><th>Origem</th></tr></thead>
+            <tbody>{% for s in unmonitored %}
+                <tr>
+                    <td>{{ s.name }}<br><small class="muted">{{ s.url }}</small></td>
+                    <td>{{ sources[s.source] ?? s.source }}</td>
+                </tr>
+            {% endfor %}</tbody>
+        </table></div>
+        {% endif %}
+    {% elseif services is empty %}
         <p class="empty">Nenhum serviço checado ainda. Cadastre monitores, instale o SDK ou configure o banco do cliente.</p>
     {% else %}
     <div class="table-wrap"><table>

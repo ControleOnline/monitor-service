@@ -8,6 +8,8 @@ use Doctrine\DBAL\Connection;
  * Reads the services to check from a client database in the api-platform-multi-tenancy model:
  * tenancies (app_host, installation_status, server_id) joined with servers (driver), plus every
  * servers.health_uri when that optional column exists.
+ * Tenancies with the optional column monitored = 0 (api-platform-multi-tenancy 1.0.7) are still read, flagged
+ * monitored = false: they are listed but never checked. Without the column every tenancy is monitored.
  * Only what the check needs is read: never servers.host/user/password.
  */
 final class ServerReader
@@ -18,7 +20,7 @@ final class ServerReader
 
     /**
      * @param array<string, mixed> $db cached ClientDatabase array
-     * @return list<array{id: string, name: string, url: string, source: string, tenancy_id: int, server_driver: ?string}>
+     * @return list<array{id: string, name: string, url: string, source: string, tenancy_id: int, server_driver: ?string, monitored: bool}>
      */
     public function read(array $db): array
     {
@@ -34,7 +36,8 @@ final class ServerReader
     public function readFrom(Connection $connection, array $db): array
     {
         $hasStatus = $this->hasColumn($connection, 'tenancies', 'installation_status');
-        $sql = 'SELECT t.id, t.app_host, s.driver FROM tenancies t INNER JOIN servers s ON s.id = t.server_id'
+        $hasMonitored = $this->hasColumn($connection, 'tenancies', 'monitored');
+        $sql = 'SELECT t.id, t.app_host, s.driver' . ($hasMonitored ? ', t.monitored' : '') . ' FROM tenancies t INNER JOIN servers s ON s.id = t.server_id'
             . ($hasStatus && $db['only_installed'] ? " WHERE t.installation_status = 'installed'" : '')
             . ' ORDER BY t.app_host';
 
@@ -51,6 +54,7 @@ final class ServerReader
                 'source' => 'database',
                 'tenancy_id' => (int) $row['id'],
                 'server_driver' => $row['driver'] ?? null,
+                'monitored' => !$hasMonitored || (bool) (int) $row['monitored'],
             ];
         }
 
@@ -73,6 +77,7 @@ final class ServerReader
                     'source' => 'database',
                     'tenancy_id' => 0,
                     'server_driver' => $row['driver'] ?? null,
+                    'monitored' => true,
                 ];
             }
         }

@@ -79,6 +79,47 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertSame('ssh', $byId['server-2']['server_driver']);
     }
 
+    public function testTenanciesWithMonitoredZeroAreListedButNotChecked(): void
+    {
+        $path = static::getContainer()->getParameter('kernel.project_dir') . '/var/test-client.db';
+        $c = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $path]);
+        $c->executeStatement('ALTER TABLE tenancies ADD COLUMN monitored TINYINT(1) NOT NULL DEFAULT 1');
+        $c->executeStatement("INSERT INTO tenancies (id, app_host, server_id, installation_status, monitored) VALUES (4, 'android.acme.test', 1, 'installed', 0)");
+        $c->close();
+
+        $acme = $this->createCompany('Acme', 'acme');
+        $this->createDatabase($acme);
+
+        // Only tenancy-1 is checked: tenancy-4 is read but has monitored = 0.
+        $summary = $this->runMonitor();
+        self::assertSame(1, $summary['services']);
+        self::assertSame(1, $summary['checked']);
+
+        $this->client->loginUser($this->createUser('ana@acme.test', User::ROLE_COMPANY_ADMIN, $acme));
+        $this->client->request('GET', sprintf('/admin/company/%d/services', $acme->getId()));
+        self::assertResponseIsSuccessful();
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('app.acme.test', $html);
+        self::assertStringNotContainsString('android.acme.test', $html);
+        self::assertStringContainsString('Não monitorados (1)', $html);
+
+        $this->client->request('GET', sprintf('/admin/company/%d/services?tab=unmonitored', $acme->getId()));
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('android.acme.test', $html);
+        self::assertStringNotContainsString('DOWN', $html);
+    }
+
+    public function testWithoutMonitoredColumnEveryTenancyIsMonitored(): void
+    {
+        $services = static::getContainer()->get(\App\ClientDatabase\ServerReader::class)->read([
+            'host' => 'mysql.acme.test', 'port' => 3306, 'db_name' => 'acme_master', 'username' => 'ro', 'password' => '',
+            'url_template' => 'https://{app_host}/health', 'only_installed' => false,
+        ]);
+
+        self::assertSame(['tenancy-1', 'tenancy-2'], array_column($services, 'id'));
+        self::assertSame([true, true], array_column($services, 'monitored'));
+    }
+
     public function testRunUsesCacheAndSurvivesClientDatabaseDown(): void
     {
         $acme = $this->createCompany('Acme', 'acme');
