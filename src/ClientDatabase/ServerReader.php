@@ -11,7 +11,8 @@ use Doctrine\DBAL\Connection;
  * Tenancies with the optional column monitored = 0 (api-platform-multi-tenancy 1.0.7) are still read, flagged
  * monitored = false: they are listed but never checked. Without the column every tenancy is monitored.
  * The optional column monitor_frequency (minutes, tenancies and servers, api-platform-multi-tenancy 1.0.8) is the
- * minimum interval between two checks of the host; without it, 1 minute.
+ * minimum interval between two checks of the host; without it, 1 minute. The optional column monitor_type
+ * (wordpress, api, app...) is passed along as the type of the service.
  * Only what the check needs is read: never servers.host/user/password.
  */
 final class ServerReader
@@ -22,7 +23,7 @@ final class ServerReader
 
     /**
      * @param array<string, mixed> $db cached ClientDatabase array
-     * @return list<array{id: string, name: string, url: string, source: string, tenancy_id: int, server_driver: ?string, monitored: bool, frequency: int}>
+     * @return list<array{id: string, name: string, url: string, source: string, tenancy_id: int, server_driver: ?string, monitored: bool, frequency: int, type: ?string}>
      */
     public function read(array $db): array
     {
@@ -40,7 +41,8 @@ final class ServerReader
         $hasStatus = $this->hasColumn($connection, 'tenancies', 'installation_status');
         $hasMonitored = $this->hasColumn($connection, 'tenancies', 'monitored');
         $hasFrequency = $this->hasColumn($connection, 'tenancies', 'monitor_frequency');
-        $sql = 'SELECT t.id, t.app_host, s.driver' . ($hasMonitored ? ', t.monitored' : '') . ($hasFrequency ? ', t.monitor_frequency' : '') . ' FROM tenancies t INNER JOIN servers s ON s.id = t.server_id'
+        $hasType = $this->hasColumn($connection, 'tenancies', 'monitor_type');
+        $sql = 'SELECT t.id, t.app_host, s.driver' . ($hasMonitored ? ', t.monitored' : '') . ($hasFrequency ? ', t.monitor_frequency' : '') . ($hasType ? ', t.monitor_type' : '') . ' FROM tenancies t INNER JOIN servers s ON s.id = t.server_id'
             . ($hasStatus && $db['only_installed'] ? " WHERE t.installation_status = 'installed'" : '')
             . ' ORDER BY t.app_host';
 
@@ -59,14 +61,16 @@ final class ServerReader
                 'server_driver' => $row['driver'] ?? null,
                 'monitored' => !$hasMonitored || (bool) (int) $row['monitored'],
                 'frequency' => $hasFrequency ? max(1, (int) $row['monitor_frequency']) : 1,
+                'type' => $hasType ? self::type($row['monitor_type']) : null,
             ];
         }
 
         // Infrastructure servers declare their own health check address (servers.health_uri, optional column).
         if ($this->hasColumn($connection, 'servers', 'health_uri')) {
             $serverFrequency = $this->hasColumn($connection, 'servers', 'monitor_frequency');
+            $serverType = $this->hasColumn($connection, 'servers', 'monitor_type');
             $rows = $connection->fetchAllAssociative(
-                'SELECT id, driver, health_uri' . ($serverFrequency ? ', monitor_frequency' : '') . " FROM servers WHERE health_uri IS NOT NULL AND health_uri <> '' ORDER BY id"
+                'SELECT id, driver, health_uri' . ($serverFrequency ? ', monitor_frequency' : '') . ($serverType ? ', monitor_type' : '') . " FROM servers WHERE health_uri IS NOT NULL AND health_uri <> '' ORDER BY id"
             );
             foreach ($rows as $row) {
                 $url = trim((string) $row['health_uri']);
@@ -84,11 +88,19 @@ final class ServerReader
                     'server_driver' => $row['driver'] ?? null,
                     'monitored' => true,
                     'frequency' => $serverFrequency ? max(1, (int) $row['monitor_frequency']) : 1,
+                    'type' => $serverType ? self::type($row['monitor_type']) : null,
                 ];
             }
         }
 
         return $services;
+    }
+
+    private static function type(mixed $value): ?string
+    {
+        $type = strtolower(trim((string) $value));
+
+        return preg_match('/^[a-z0-9_-]{1,40}$/', $type) ? $type : null;
     }
 
     private function hasColumn(Connection $connection, string $table, string $column): bool
