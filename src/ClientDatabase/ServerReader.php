@@ -6,7 +6,8 @@ use Doctrine\DBAL\Connection;
 
 /**
  * Reads the services to check from a client database in the api-platform-multi-tenancy model:
- * tenancies (app_host, installation_status, server_id) joined with servers (driver).
+ * tenancies (app_host, installation_status, server_id) joined with servers (driver), plus every
+ * servers.health_uri when that optional column exists.
  * Only what the check needs is read: never servers.host/user/password.
  */
 final class ServerReader
@@ -51,6 +52,29 @@ final class ServerReader
                 'tenancy_id' => (int) $row['id'],
                 'server_driver' => $row['driver'] ?? null,
             ];
+        }
+
+        // Infrastructure servers declare their own health check address (servers.health_uri, optional column).
+        if ($this->hasColumn($connection, 'servers', 'health_uri')) {
+            $rows = $connection->fetchAllAssociative(
+                "SELECT id, driver, health_uri FROM servers WHERE health_uri IS NOT NULL AND health_uri <> '' ORDER BY id"
+            );
+            foreach ($rows as $row) {
+                $url = trim((string) $row['health_uri']);
+                $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+                $host = parse_url($url, PHP_URL_HOST);
+                if (!in_array($scheme, ['http', 'https'], true) || !is_string($host) || '' === $host) {
+                    continue; // only http(s) addresses can be checked
+                }
+                $services[] = [
+                    'id' => 'server-' . $row['id'],
+                    'name' => strtolower($host),
+                    'url' => $url,
+                    'source' => 'database',
+                    'tenancy_id' => 0,
+                    'server_driver' => $row['driver'] ?? null,
+                ];
+            }
         }
 
         return $services;
