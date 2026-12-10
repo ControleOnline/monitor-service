@@ -6,7 +6,8 @@ use App\ClientDatabase\ClientServerCatalog;
 
 /**
  * Gathers every target of every client from the three sources: the monitors registered in the admin,
- * SDK registrations and the client database (cached). Disabled monitors are skipped.
+ * SDK registrations and the client database (cached). Disabled monitors and client database services
+ * flagged monitored = false (tenancies.monitored = 0) are skipped: no check, no status, no alert.
  */
 final class TargetCollector
 {
@@ -36,11 +37,24 @@ final class TargetCollector
                 $this->add($targets, new Target($slug, $r['id'], $r['name'], $r['url'], 'sdk', contract: true));
             }
             foreach ($fromDatabase[$slug] ?? [] as $s) {
-                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', contract: str_ends_with(rtrim($s['url'], '/'), '/health')));
+                if (false === ($s['monitored'] ?? true)) {
+                    continue;
+                }
+                // monitor_frequency (minutes) of the tenancy/server: checked at most once per interval; cron stays every minute.
+                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', minInterval: 60 * max(1, (int) ($s['frequency'] ?? 1)), contract: self::isHealthcheckPath($s['url'])));
             }
         }
 
         return $targets;
+    }
+
+    /**
+     * Only a URL whose path is exactly /health speaks the healthcheck SDK contract. Other health addresses of
+     * infrastructure servers (e.g. /api/health, /healthz) are plain HTTP checks.
+     */
+    private static function isHealthcheckPath(string $url): bool
+    {
+        return '/health' === rtrim((string) parse_url($url, PHP_URL_PATH), '/');
     }
 
     /** @param array<string, Target> $targets */

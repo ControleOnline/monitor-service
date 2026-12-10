@@ -8,6 +8,10 @@ use Doctrine\DBAL\Connection;
  * Reads the services to check from a client database in the api-platform-multi-tenancy model:
  * tenancies (app_host, installation_status, server_id) joined with servers (driver), plus every
  * servers.health_uri when that optional column exists.
+ * Tenancies with the optional column monitored = 0 (api-platform-multi-tenancy 1.0.7) are still read, flagged
+ * monitored = false: they are listed but never checked. Without the column every tenancy is monitored.
+ * The optional column monitor_frequency (minutes, tenancies and servers, api-platform-multi-tenancy 1.0.8) is the
+ * minimum interval between two checks of the host; without it, 1 minute.
  * Only what the check needs is read: never servers.host/user/password.
  */
 final class ServerReader
@@ -18,7 +22,7 @@ final class ServerReader
 
     /**
      * @param array<string, mixed> $db cached ClientDatabase array
-     * @return list<array{id: string, name: string, url: string, source: string, tenancy_id: int, server_driver: ?string}>
+     * @return list<array{id: string, name: string, url: string, source: string, tenancy_id: int, server_driver: ?string, monitored: bool, frequency: int}>
      */
     public function read(array $db): array
     {
@@ -34,7 +38,9 @@ final class ServerReader
     public function readFrom(Connection $connection, array $db): array
     {
         $hasStatus = $this->hasColumn($connection, 'tenancies', 'installation_status');
-        $sql = 'SELECT t.id, t.app_host, s.driver FROM tenancies t INNER JOIN servers s ON s.id = t.server_id'
+        $hasMonitored = $this->hasColumn($connection, 'tenancies', 'monitored');
+        $hasFrequency = $this->hasColumn($connection, 'tenancies', 'monitor_frequency');
+        $sql = 'SELECT t.id, t.app_host, s.driver' . ($hasMonitored ? ', t.monitored' : '') . ($hasFrequency ? ', t.monitor_frequency' : '') . ' FROM tenancies t INNER JOIN servers s ON s.id = t.server_id'
             . ($hasStatus && $db['only_installed'] ? " WHERE t.installation_status = 'installed'" : '')
             . ' ORDER BY t.app_host';
 
@@ -51,13 +57,16 @@ final class ServerReader
                 'source' => 'database',
                 'tenancy_id' => (int) $row['id'],
                 'server_driver' => $row['driver'] ?? null,
+                'monitored' => !$hasMonitored || (bool) (int) $row['monitored'],
+                'frequency' => $hasFrequency ? max(1, (int) $row['monitor_frequency']) : 1,
             ];
         }
 
         // Infrastructure servers declare their own health check address (servers.health_uri, optional column).
         if ($this->hasColumn($connection, 'servers', 'health_uri')) {
+            $serverFrequency = $this->hasColumn($connection, 'servers', 'monitor_frequency');
             $rows = $connection->fetchAllAssociative(
-                "SELECT id, driver, health_uri FROM servers WHERE health_uri IS NOT NULL AND health_uri <> '' ORDER BY id"
+                'SELECT id, driver, health_uri' . ($serverFrequency ? ', monitor_frequency' : '') . " FROM servers WHERE health_uri IS NOT NULL AND health_uri <> '' ORDER BY id"
             );
             foreach ($rows as $row) {
                 $url = trim((string) $row['health_uri']);
@@ -73,6 +82,8 @@ final class ServerReader
                     'source' => 'database',
                     'tenancy_id' => 0,
                     'server_driver' => $row['driver'] ?? null,
+                    'monitored' => true,
+                    'frequency' => $serverFrequency ? max(1, (int) $row['monitor_frequency']) : 1,
                 ];
             }
         }
