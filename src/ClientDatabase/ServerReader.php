@@ -12,7 +12,8 @@ use Doctrine\DBAL\Connection;
  * monitored = false: they are listed but never checked. Without the column every tenancy is monitored.
  * The optional column monitor_frequency (minutes, tenancies and servers, api-platform-multi-tenancy 1.0.8) is the
  * minimum interval between two checks of the host; without it, 1 minute. The optional column monitor_type
- * (wordpress, api, app...) is passed along as the type of the service.
+ * (wordpress, api, app...) is passed along as the type of the service; without it the type is guessed from the
+ * host (api.* = api, else app) and an api-community host is checked on /health (contract 1.1 server details).
  * Only what the check needs is read: never servers.host/user/password.
  */
 final class ServerReader
@@ -52,16 +53,17 @@ final class ServerReader
             if (!preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d+)?$/', $host)) {
                 continue; // not a usable public host name
             }
+            $type = ($hasType ? self::type($row['monitor_type']) : null) ?? self::guessType($host);
             $services[] = [
                 'id' => 'tenancy-' . $row['id'],
                 'name' => $host,
-                'url' => str_replace('{app_host}', $host, $db['url_template']),
+                'url' => self::url($db['url_template'], $host, $type),
                 'source' => 'database',
                 'tenancy_id' => (int) $row['id'],
                 'server_driver' => $row['driver'] ?? null,
                 'monitored' => !$hasMonitored || (bool) (int) $row['monitored'],
                 'frequency' => $hasFrequency ? max(1, (int) $row['monitor_frequency']) : 1,
-                'type' => $hasType ? self::type($row['monitor_type']) : null,
+                'type' => $type,
             ];
         }
 
@@ -94,6 +96,30 @@ final class ServerReader
         }
 
         return $services;
+    }
+
+    /**
+     * Type of a tenancy without monitor_type: an api-community host (api.*) is "api", any other host is the
+     * front end of a tenancy ("app").
+     */
+    private static function guessType(string $host): string
+    {
+        return str_starts_with($host, 'api.') ? 'api' : 'app';
+    }
+
+    /**
+     * Check URL of a tenancy. An api-community ("api") answers the healthcheck contract on /health, so a template
+     * that points at the root of the host (https://{app_host}/) checks /health there, with the server details of
+     * contract 1.1; any other template or type is used as written.
+     */
+    private static function url(string $template, string $host, string $type): string
+    {
+        $url = str_replace('{app_host}', $host, $template);
+        if ('api' === $type && in_array((string) parse_url($url, PHP_URL_PATH), ['', '/'], true) && null === parse_url($url, PHP_URL_QUERY)) {
+            return rtrim($url, '/') . '/health';
+        }
+
+        return $url;
     }
 
     private static function type(mixed $value): ?string
