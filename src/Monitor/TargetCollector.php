@@ -41,11 +41,20 @@ final class TargetCollector
                     continue;
                 }
                 // monitor_frequency (minutes) of the tenancy/server: checked at most once per interval; cron stays every minute.
-                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', minInterval: 60 * max(1, (int) ($s['frequency'] ?? 1)), contract: str_ends_with(rtrim($s['url'], '/'), '/health')));
+                $this->add($targets, new Target($slug, $s['id'], $s['name'], $s['url'], 'database', minInterval: 60 * max(1, (int) ($s['frequency'] ?? 1)), contract: self::isHealthcheckPath($s['url'])));
             }
         }
 
         return $targets;
+    }
+
+    /**
+     * Only a URL whose path is exactly /health speaks the healthcheck SDK contract. Other health addresses of
+     * infrastructure servers (e.g. /api/health, /healthz) are plain HTTP checks.
+     */
+    private static function isHealthcheckPath(string $url): bool
+    {
+        return '/health' === rtrim((string) parse_url($url, PHP_URL_PATH), '/');
     }
 
     /** @param array<string, Target> $targets */

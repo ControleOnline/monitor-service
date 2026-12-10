@@ -117,21 +117,23 @@ final class ClientDatabaseTest extends WebTestCase
         $c->executeStatement('ALTER TABLE servers ADD COLUMN monitor_frequency INTEGER NOT NULL DEFAULT 1');
         $c->executeStatement('ALTER TABLE servers ADD COLUMN health_uri VARCHAR(2048)');
         $c->executeStatement('UPDATE tenancies SET monitor_frequency = 5 WHERE id = 1');
-        $c->executeStatement("INSERT INTO servers (id, driver, host, user, password, health_uri, monitor_frequency) VALUES (2, 'ssh', 'x.local', 'u', 'p', 'https://status.acme.test/health', 15)");
+        $c->executeStatement("INSERT INTO servers (id, driver, host, user, password, health_uri, monitor_frequency) VALUES (2, 'ssh', 'x.local', 'u', 'p', 'https://status.acme.test/health', 15), (3, 'ssh', 'y.local', 'u', 'p', 'https://ia.acme.test/api/health', 1)");
         $c->close();
 
         $acme = $this->createCompany('Acme', 'acme');
         $this->createDatabase($acme);
         $summary = $this->runMonitor();
-        self::assertSame(2, $summary['checked']);
+        self::assertSame(3, $summary['checked']);
 
         $states = static::getContainer()->get(\App\Monitor\StateStore::class)->forClient('acme');
         self::assertSame(300, $states['tenancy-1']['target']['min_interval']);
         self::assertSame(900, $states['server-2']['target']['min_interval']);
+        self::assertTrue($states['server-2']['target']['contract'], '/health speaks the SDK contract');
+        self::assertFalse($states['server-3']['target']['contract'], '/api/health is a plain HTTP check');
 
-        // Next cron minute: nothing is due yet.
+        // Next cron minute: only the 1 minute server could be due, never the 5 and 15 minute ones.
         $summary = $this->runMonitor();
-        self::assertSame(0, $summary['due']);
+        self::assertLessThanOrEqual(1, $summary['due']);
 
         $this->client->loginUser($this->createUser('ana@acme.test', User::ROLE_COMPANY_ADMIN, $acme));
         $this->client->request('GET', sprintf('/admin/company/%d/services', $acme->getId()));
