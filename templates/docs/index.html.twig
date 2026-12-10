@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Controle Online Monitor — API</title>
+</head>
+<body>
+    <noscript>
+        <p>A documentação interativa precisa de JavaScript. O spec OpenAPI está em
+            <a href="{{ path('docs_json') }}">{{ path('docs_json') }}</a>; o painel fica em
+            <a href="{{ path('admin_dashboard') }}">{{ path('admin_dashboard') }}</a>.</p>
+    </noscript>
+    <script id="api-reference" data-url="{{ path('docs_json') }}"></script>
+    {# Same renderer as api.controleonline.com (API Platform enable_scalar). Pinned version + SRI hash:
+       bump both together when upgrading. #}
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.87.1/dist/browser/standalone.js"
+            integrity="sha384-YfnkC9iq1snsT68j3AW/rvMG5aX/CARjtg3Tou/l5rhf1PlV3S0vObPxeocU4ksK"
+            crossorigin="anonymous"></script>
+</body>
+</html>
