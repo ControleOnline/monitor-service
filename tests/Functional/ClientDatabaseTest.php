@@ -79,6 +79,106 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertSame('ssh', $byId['server-2']['server_driver']);
     }
 
+    public function testTenanciesWithMonitoredZeroAreListedButNotChecked(): void
+    {
+        $path = static::getContainer()->getParameter('kernel.project_dir') . '/var/test-client.db';
+        $c = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $path]);
+        $c->executeStatement('ALTER TABLE tenancies ADD COLUMN monitored TINYINT(1) NOT NULL DEFAULT 1');
+        $c->executeStatement("INSERT INTO tenancies (id, app_host, server_id, installation_status, monitored) VALUES (4, 'android.acme.test', 1, 'installed', 0)");
+        $c->close();
+
+        $acme = $this->createCompany('Acme', 'acme');
+        $this->createDatabase($acme);
+
+        // Only tenancy-1 is checked: tenancy-4 is read but has monitored = 0.
+        $summary = $this->runMonitor();
+        self::assertSame(1, $summary['services']);
+        self::assertSame(1, $summary['checked']);
+
+        $this->client->loginUser($this->createUser('ana@acme.test', User::ROLE_COMPANY_ADMIN, $acme));
+        $this->client->request('GET', sprintf('/admin/company/%d/services', $acme->getId()));
+        self::assertResponseIsSuccessful();
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('app.acme.test', $html);
+        self::assertStringNotContainsString('android.acme.test', $html);
+        self::assertStringContainsString('Não monitorados (1)', $html);
+
+        $this->client->request('GET', sprintf('/admin/company/%d/services?tab=unmonitored', $acme->getId()));
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('android.acme.test', $html);
+        self::assertStringNotContainsString('DOWN', $html);
+    }
+
+    public function testMonitorFrequencyIsTheMinimumIntervalBetweenChecks(): void
+    {
+        $path = static::getContainer()->getParameter('kernel.project_dir') . '/var/test-client.db';
+        $c = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $path]);
+        $c->executeStatement('ALTER TABLE tenancies ADD COLUMN monitor_frequency INTEGER NOT NULL DEFAULT 1');
+        $c->executeStatement('ALTER TABLE servers ADD COLUMN monitor_frequency INTEGER NOT NULL DEFAULT 1');
+        $c->executeStatement('ALTER TABLE servers ADD COLUMN health_uri VARCHAR(2048)');
+        $c->executeStatement('UPDATE tenancies SET monitor_frequency = 5 WHERE id = 1');
+        $c->executeStatement("INSERT INTO servers (id, driver, host, user, password, health_uri, monitor_frequency) VALUES (2, 'ssh', 'x.local', 'u', 'p', 'https://status.acme.test/health', 15), (3, 'ssh', 'y.local', 'u', 'p', 'https://ia.acme.test/api/health', 1)");
+        $c->close();
+
+        $acme = $this->createCompany('Acme', 'acme');
+        $this->createDatabase($acme);
+        $summary = $this->runMonitor();
+        self::assertSame(3, $summary['checked']);
+
+        $states = static::getContainer()->get(\App\Monitor\StateStore::class)->forClient('acme');
+        self::assertSame(300, $states['tenancy-1']['target']['min_interval']);
+        self::assertSame(900, $states['server-2']['target']['min_interval']);
+        self::assertTrue($states['server-2']['target']['contract'], '/health speaks the SDK contract');
+        self::assertFalse($states['server-3']['target']['contract'], '/api/health is a plain HTTP check');
+
+        // Next cron minute: only the 1 minute server could be due, never the 5 and 15 minute ones.
+        $summary = $this->runMonitor();
+        self::assertLessThanOrEqual(1, $summary['due']);
+
+        $this->client->loginUser($this->createUser('ana@acme.test', User::ROLE_COMPANY_ADMIN, $acme));
+        $this->client->request('GET', sprintf('/admin/company/%d/services', $acme->getId()));
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('a cada 5 min', $html);
+        self::assertStringContainsString('a cada 15 min', $html);
+    }
+
+    public function testWithoutMonitoredColumnEveryTenancyIsMonitored(): void
+    {
+        $services = static::getContainer()->get(\App\ClientDatabase\ServerReader::class)->read([
+            'host' => 'mysql.acme.test', 'port' => 3306, 'db_name' => 'acme_master', 'username' => 'ro', 'password' => '',
+            'url_template' => 'https://{app_host}/health', 'only_installed' => false,
+        ]);
+
+        self::assertSame(['tenancy-1', 'tenancy-2'], array_column($services, 'id'));
+        self::assertSame([true, true], array_column($services, 'monitored'));
+        self::assertSame([1, 1], array_column($services, 'frequency'));
+    }
+
+    public function testServiceListIsReadAgainAfterTheCompanyOrGlobalInterval(): void
+    {
+        $acme = $this->createCompany('Acme', 'acme');
+        $this->createDatabase($acme);
+        $this->runMonitor();
+        $connections = FakeClientConnectionFactory::$connections;
+
+        // Global default (1 hour): a 10 minute old list is still used.
+        $this->ageCache('servers.acme', 600);
+        $this->ageCache('client_databases', 0);
+        $this->runMonitor();
+        self::assertSame($connections, FakeClientConnectionFactory::$connections);
+
+        // Company interval of 5 minutes: the same list is now too old and the database is read again.
+        $db = $this->em()->getRepository(ClientDatabase::class)->findOneBy(['company' => $acme]);
+        $this->em()->flush($db->setRefreshMinutes(5));
+        static::getContainer()->get(\App\ClientDatabase\ClientServerCatalog::class)->invalidate('acme');
+        $this->runMonitor();
+        $connections = FakeClientConnectionFactory::$connections;
+        $this->ageCache('servers.acme', 600);
+        $this->ageCache('client_databases', 0);
+        $this->runMonitor();
+        self::assertSame($connections + 1, FakeClientConnectionFactory::$connections);
+    }
+
     public function testRunUsesCacheAndSurvivesClientDatabaseDown(): void
     {
         $acme = $this->createCompany('Acme', 'acme');
@@ -149,6 +249,16 @@ final class ClientDatabaseTest extends WebTestCase
         self::assertResponseIsSuccessful();
 
         return json_decode((string) $this->client->getResponse()->getContent(), true);
+    }
+
+    private function ageCache(string $key, int $seconds): void
+    {
+        $pool = static::getContainer()->get('monitor.disk_cache');
+        $normalized = preg_replace('/[^A-Za-z0-9_.]/', '_', $key) . '.' . substr(hash('sha256', $key), 0, 8);
+        $item = $pool->getItem($normalized);
+        $entry = $item->get();
+        $entry['storedAt'] = time() - $seconds;
+        $pool->save($item->set($entry));
     }
 
     private function expireCache(string $key): void
