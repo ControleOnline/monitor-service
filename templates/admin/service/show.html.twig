@@ -4,7 +4,7 @@
 <div class="card">
     <p><a href="{{ path('admin_service_index', {id: company.id}) }}">← Serviços</a></p>
     <h1>{% include 'admin/service/_status.html.twig' with {status: service.status} %} {{ service.target.name }}</h1>
-    <p class="muted">{{ service.target.method }} {{ service.target.url }} · origem {{ service.target.source }} · intervalo {{ service.target.min_interval }} s{% if service.target.contract %} · contrato do healthcheck{% endif %}</p>
+    <p class="muted">{{ service.target.method }} {{ service.target.url }} · intervalo {{ service.target.min_interval }} s{% if service.target.contract %} · contrato do healthcheck{% endif %}</p>
     <p>Último check: {{ service.last_check_at ? service.last_check_at|date('d/m/Y H:i:s') : '—' }}
         {% if service.last_result is defined %} · HTTP {{ service.last_result.http_status ?? '—' }} · {{ service.last_result.response_ms }} ms
         {% if service.last_result.report_status is defined %} · relatório: {{ service.last_result.report_status }}{% endif %}

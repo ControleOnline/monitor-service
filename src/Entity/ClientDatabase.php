@@ -56,6 +56,11 @@ class ClientDatabase
     #[ORM\Column(options: ['default' => true])]
     private bool $onlyInstalled = true;
 
+    /** How often the list of services is read again from this database; null = global MONITOR_SERVER_LIST_TTL. */
+    #[ORM\Column(nullable: true)]
+    #[Assert\Range(min: 1, max: 1440)]
+    private ?int $refreshMinutes = null;
+
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $lastTestAt = null;
 
@@ -87,6 +92,8 @@ class ClientDatabase
     public function setUrlTemplate(?string $template): static { $this->urlTemplate = trim((string) $template) ?: self::DEFAULT_URL_TEMPLATE; return $this; }
     public function isOnlyInstalled(): bool { return $this->onlyInstalled; }
     public function setOnlyInstalled(bool $onlyInstalled): static { $this->onlyInstalled = $onlyInstalled; return $this; }
+    public function getRefreshMinutes(): ?int { return $this->refreshMinutes; }
+    public function setRefreshMinutes(?int $minutes): static { $this->refreshMinutes = $minutes; return $this; }
     public function getLastTestAt(): ?\DateTimeImmutable { return $this->lastTestAt; }
     public function getLastTestOk(): ?bool { return $this->lastTestOk; }
     public function getLastError(): ?string { return $this->lastError; }
@@ -112,6 +119,7 @@ class ClientDatabase
             'password' => $this->passwordEncrypted,
             'url_template' => $this->urlTemplate,
             'only_installed' => $this->onlyInstalled,
+            'refresh_minutes' => $this->refreshMinutes,
         ];
     }
 }
