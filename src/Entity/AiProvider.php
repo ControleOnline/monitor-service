@@ -11,7 +11,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * (enc:v1:, SecretBox) and never shown back.
  */
 #[ORM\Entity]
-#[ORM\Table(name: 'ai_providers')]
+#[ORM\Table(name: 'monitor_ai_providers')]
 #[ORM\UniqueConstraint(name: 'ai_providers_company_code_unique', columns: ['company_id', 'code'])]
 #[UniqueEntity(fields: ['company', 'code'], message: 'Já existe um item com esse identificador.', errorPath: 'code')]
 class AiProvider implements CompanyItem

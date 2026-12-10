@@ -10,7 +10,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * services to check. The password is stored encrypted (SecretBox) and never shown back.
  */
 #[ORM\Entity]
-#[ORM\Table(name: 'client_databases')]
+#[ORM\Table(name: 'monitor_client_databases')]
 #[ORM\UniqueConstraint(name: 'client_databases_company_unique', columns: ['company_id'])]
 class ClientDatabase
 {

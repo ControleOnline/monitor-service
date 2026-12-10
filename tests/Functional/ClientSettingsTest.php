@@ -68,8 +68,8 @@ final class ClientSettingsTest extends WebTestCase
         // Stored in the database; secrets only as enc:v1: values.
         $connection = $this->em()->getConnection();
         $dump = json_encode([
-            $connection->fetchAllAssociative('SELECT * FROM ai_providers'),
-            $connection->fetchAllAssociative('SELECT * FROM channels'),
+            $connection->fetchAllAssociative('SELECT * FROM monitor_ai_providers'),
+            $connection->fetchAllAssociative('SELECT * FROM monitor_channels'),
         ]);
         self::assertStringNotContainsString('super-secret-hmac-key', $dump);
         self::assertStringNotContainsString('telegram-bot-token', $dump);
