@@ -2,6 +2,8 @@
 
 namespace App\Controller;
 
+use App\OpenApi\ApiDoc;
+use App\OpenApi\SpecBuilder;
 use App\Entity\Company;
 use App\Monitor\RegistrationStore;
 use Doctrine\DBAL\Connection;
@@ -27,6 +29,58 @@ final class MonitorRegisterController
     }
 
     #[Route('/monitor/register', name: 'monitor_register', methods: ['POST'])]
+    #[ApiDoc(
+        summary: 'Auto-registro de um agente de healthcheck',
+        description: "Usado pelos agentes (healthcheck-sdk, healthcheck-wordpress) para se registrarem no monitor. "
+            . "Autenticado pelo **token de registro da empresa** (`Authorization: Bearer <token>`), gerado no painel. "
+            . "O campo `client` precisa ser o slug da empresa dona do token.\n\n"
+            . "Registrar de novo a mesma URL atualiza o registro e responde 200; o primeiro registro responde 201.",
+        security: [SpecBuilder::COMPANY_TOKEN],
+        requestBody: [
+            'schema' => [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'required' => ['url', 'name', 'client'],
+                'properties' => [
+                    'url' => ['type' => 'string', 'format' => 'uri', 'maxLength' => 2048, 'description' => 'URL http(s) do healthcheck do serviço.'],
+                    'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120],
+                    'client' => ['type' => 'string', 'pattern' => '^[a-z0-9][a-z0-9-]{0,59}$', 'description' => 'Slug da empresa dona do token.'],
+                    'version' => ['type' => 'string', 'maxLength' => 64],
+                    'environment' => ['type' => 'string', 'maxLength' => 40],
+                    'sdk' => [
+                        'type' => 'object',
+                        'required' => ['name', 'version'],
+                        'properties' => ['name' => ['type' => 'string'], 'version' => ['type' => 'string']],
+                    ],
+                ],
+            ],
+            'example' => [
+                'url' => 'https://api.acme.com.br/health', 'name' => 'API Acme', 'client' => 'acme',
+                'version' => '2.3.1', 'environment' => 'production',
+                'sdk' => ['name' => 'healthcheck-sdk', 'version' => '1.2.0'],
+            ],
+        ],
+        responses: [
+            200 => ['description' => 'Registro já existente, atualizado.', 'example' => ['status' => 'registered', 'id' => 'a1b2c3d4e5f6']],
+            201 => ['description' => 'Serviço registrado.', 'example' => ['status' => 'registered', 'id' => 'a1b2c3d4e5f6']],
+            401 => [
+                'description' => 'Sem token, token inválido/regenerado ou empresa inativa.',
+                'headers' => ['WWW-Authenticate' => ['schema' => ['type' => 'string', 'example' => 'Bearer']]],
+                'schema' => ['$ref' => '#/components/schemas/Error'],
+                'example' => ['error' => 'unauthorized'],
+            ],
+            403 => [
+                'description' => 'O token é de outra empresa (`client` diferente do slug do token).',
+                'schema' => ['$ref' => '#/components/schemas/Error'],
+                'example' => ['error' => 'token does not belong to this client'],
+            ],
+            422 => [
+                'description' => 'Payload inválido (`details` lista os problemas) ou limite de serviços registrados atingido.',
+                'schema' => ['$ref' => '#/components/schemas/Error'],
+                'example' => ['error' => 'invalid payload', 'details' => ['url must be an http(s) URL', 'name is required (max 120)']],
+            ],
+        ],
+    )]
     public function __invoke(Request $request): JsonResponse
     {
         $header = (string) $request->headers->get('Authorization', '');
