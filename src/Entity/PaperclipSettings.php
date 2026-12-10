@@ -10,7 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
  * The API credential is stored encrypted (SecretBox) and never shown back.
  */
 #[ORM\Entity]
-#[ORM\Table(name: 'paperclip_settings')]
+#[ORM\Table(name: 'monitor_paperclip_settings')]
 class PaperclipSettings
 {
     public const DEFAULT_BASE_URL = 'https://ia.controleonline.com';
