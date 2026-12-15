@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\OpenApi\ApiDoc;
 use App\Setup\AdminInstaller;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -16,6 +17,32 @@ use Symfony\Component\Routing\Attribute\Route;
 final class SetupController extends AbstractController
 {
     #[Route('/setup', name: 'setup', methods: ['GET', 'POST'])]
+    #[ApiDoc(
+        summary: 'Instalação e migrations (HTML)',
+        description: "Página de instalação para hospedagem sem SSH. Não é API JSON.\n\n"
+            . "- Sem super-admin (primeira instalação): aberta; o POST roda as migrations pendentes e cria o primeiro super-admin.\n"
+            . "- Com super-admin: só um super-admin logado usa (para rodar as migrations de novos deploys); os demais vão para `/login`.",
+        tag: 'Navegador',
+        requestBody: [
+            'contentType' => 'application/x-www-form-urlencoded',
+            'schema' => [
+                'type' => 'object',
+                'required' => ['_csrf_token'],
+                'properties' => [
+                    '_csrf_token' => ['type' => 'string'],
+                    'email' => ['type' => 'string', 'format' => 'email', 'description' => 'Só na primeira instalação.'],
+                    'name' => ['type' => 'string'],
+                    'password' => ['type' => 'string', 'format' => 'password'],
+                ],
+            ],
+        ],
+        responses: [
+            200 => ['description' => 'Página de instalação (com o resultado das migrations após o POST).', 'contentType' => 'text/html', 'schema' => ['type' => 'string']],
+            302 => ['description' => 'Já instalado e o usuário não é super-admin logado → `/login`.'],
+            400 => ['description' => 'Token CSRF inválido ou sessão expirada.', 'contentType' => 'text/html', 'schema' => ['type' => 'string']],
+            422 => ['description' => 'Dados do super-admin inválidos (e-mail, nome ou senha).', 'contentType' => 'text/html', 'schema' => ['type' => 'string']],
+        ],
+    )]
     public function __invoke(Request $request, AdminInstaller $installer): Response
     {
         $hasSuperAdmin = $this->hasSuperAdmin($installer);
