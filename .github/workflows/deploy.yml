@@ -6,6 +6,8 @@ name: Deploy monitor (SSH)
 #   C3PO_SSH_KEY   ed25519 private key whose public half is in ~monitor/.ssh/authorized_keys
 # Optional repository variables (defaults below): C3PO_SSH_HOST, C3PO_SSH_USER, C3PO_APP_DIR, C3PO_HOSTNAME,
 # C3PO_SSH_KNOWN_HOSTS (pinned host key line).
+# The server only accepts SSH from the gateway: every connection jumps through it (C3PO_SSH_JUMP, user@host,
+# and C3PO_SSH_JUMP_KNOWN_HOSTS), where the same key can only forward to the server's SSH port.
 on:
   push:
     branches: [master]
@@ -37,6 +39,8 @@ jobs:
       # Virtual host checked after the deploy (r2d2.controleonline.com is the same app under another name).
       APP_HOSTNAME: ${{ vars.C3PO_HOSTNAME || 'c3po.controleonline.com' }}
       KNOWN_HOSTS: ${{ vars.C3PO_SSH_KNOWN_HOSTS || 'dd.controleonline.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPXJC5iqAcA9HbnsbcpwaXAvcRG3AcfaMk0dd3krUHb+' }}
+      JUMP: ${{ vars.C3PO_SSH_JUMP || 'monitor-jump@ssh.controleonline.com' }}
+      JUMP_KNOWN_HOSTS: ${{ vars.C3PO_SSH_JUMP_KNOWN_HOSTS || 'ssh.controleonline.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN0o2mwF6QkJCBU0JdhekZTE5QO08YBAlWiGTOCi11+f' }}
       REF: ${{ inputs.ref || github.sha }}
     steps:
       - name: Check configuration
@@ -58,7 +62,9 @@ jobs:
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KNOWN_HOSTS" "$JUMP_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host *\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 20\nMatch host %s\n  ProxyJump %s\n' "$SSH_HOST" "$JUMP" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
 
       - name: Deploy on the server
         if: steps.cfg.outputs.run == 'true'
