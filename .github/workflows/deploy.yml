@@ -1,15 +1,13 @@
 name: Deploy monitor (SSH)
 
-# Merge into master (RC promoted) publishes the c3po on its server; a manual run can publish any sha or tag.
+# Manual only: c3po/r2d2 are served by api-monitor and app-monitor, which replaced this service there (#56).
+# A push to master must not publish it or smoke-test their host.
 # The runner only connects: the server checks out the release in place (scripts/deploy.sh, run there as the
 # app user), so .env.local and var/ are never touched. Secret registered by the owner, never in code:
 #   C3PO_SSH_KEY   ed25519 private key whose public half is in ~monitor/.ssh/authorized_keys
 # Optional repository variables (defaults below): C3PO_SSH_HOST, C3PO_SSH_USER, C3PO_APP_DIR, C3PO_HOSTNAME,
 # C3PO_SSH_KNOWN_HOSTS (pinned host key line).
 on:
-  push:
-    branches: [master]
-    paths-ignore: ['docs/**', '.release/**', '**.md']
   workflow_dispatch:
     inputs:
       ref:
