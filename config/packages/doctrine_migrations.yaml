@@ -1,0 +1,6 @@
+doctrine_migrations:
+    migrations_paths:
+        'App\Migrations': '%kernel.project_dir%/src/Migrations'
+    enable_profiler: false
+    # Migrations always run on the admin (read/write) connection.
+    connection: default

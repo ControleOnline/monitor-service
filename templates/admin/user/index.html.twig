@@ -1,0 +1,42 @@
+{% extends 'base.html.twig' %}
+{% block title %}Usuários{% endblock %}
+{% set role_labels = {super_admin: 'Super-admin', company_admin: 'Admin da empresa', user: 'Usuário'} %}
+{% block body %}
+<div class="card">
+    <div class="toolbar">
+        <h1>Usuários{% if not app.user.superAdmin %} · {{ app.user.company.name }}{% endif %}</h1>
+        {% include 'admin/_search.html.twig' with {placeholder: 'Nome, e-mail ou empresa'} %}
+        <a class="btn" href="{{ path('admin_user_new') }}">Novo usuário</a>
+    </div>
+    {% if pager.items is empty %}
+        <p class="empty">{{ q ? 'Nenhum usuário encontrado para "' ~ q ~ '".' : 'Nenhum usuário cadastrado ainda.' }}</p>
+    {% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th>{% if app.user.superAdmin %}<th>Empresa</th>{% endif %}<th>Situação</th><th></th></tr></thead>
+        <tbody>
+        {% for user in pager.items %}
+            <tr>
+                <td>{{ user.name }}</td>
+                <td>{{ user.email }}</td>
+                <td>{{ role_labels[user.role] }}</td>
+                {% if app.user.superAdmin %}<td>{{ user.company ? user.company.name : '—' }}</td>{% endif %}
+                <td>{% if user.active %}<span class="badge ok">Ativo</span>{% else %}<span class="badge bad">Desativado</span>{% endif %}</td>
+                <td>
+                    {% if is_granted('USER_EDIT', user) %}
+                    <a href="{{ path('admin_user_edit', {id: user.id}) }}">Editar</a>
+                    {% if user.id != app.user.id %}
+                    <form method="post" action="{{ path('admin_user_toggle', {id: user.id}) }}" style="display:inline">
+                        <input type="hidden" name="_token" value="{{ csrf_token('toggle-user-' ~ user.id) }}">
+                        <button type="submit" class="secondary">{{ user.active ? 'Desativar' : 'Reativar' }}</button>
+                    </form>
+                    {% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% include 'admin/_pagination.html.twig' %}
+    {% endif %}
+</div>
+{% endblock %}

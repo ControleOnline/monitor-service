@@ -1,0 +1,12 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ company.id ? 'Editar empresa' : 'Nova empresa' }}{% endblock %}
+{% block body %}
+<div class="card narrow" style="max-width:560px">
+    <h1>{{ company.id ? 'Editar empresa' : 'Nova empresa' }}</h1>
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+        {{ form_rest(form) }}
+        <p><button type="submit">Salvar</button> <a class="btn secondary" href="{{ path('admin_company_index') }}">Cancelar</a></p>
+    {{ form_end(form) }}
+</div>
+{% endblock %}

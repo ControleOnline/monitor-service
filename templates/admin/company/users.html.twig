@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+{% block title %}Usuários · {{ company.name }}{% endblock %}
+{% set role_labels = {super_admin: 'Super-admin', company_admin: 'Admin da empresa', user: 'Usuário'} %}
+{% block body %}
+<div class="card">
+    <div class="toolbar">
+        <h1>Usuários · {{ company.name }}</h1>
+        <a class="btn" href="{{ path('admin_client_user_new', {id: company.id}) }}">Novo usuário</a>
+    </div>
+    <p class="muted">Admin da empresa: gerencia usuários, monitores, IAs, canais e o token da empresa. Usuário: só consulta os serviços.
+        <a href="{{ path('admin_client_settings', {id: company.id}) }}">Voltar às configurações</a></p>
+    {% if users is empty %}
+        <p class="empty">Nenhum usuário nesta empresa ainda.</p>
+    {% else %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th></th></tr></thead>
+        <tbody>
+        {% for user in users %}
+            <tr>
+                <td>{{ user.name }}</td>
+                <td>{{ user.email }}</td>
+                <td>{{ role_labels[user.role] }}</td>
+                <td>{% if user.active %}<span class="badge ok">Ativo</span>{% else %}<span class="badge bad">Desativado</span>{% endif %}</td>
+                <td>
+                    {% if is_granted('USER_EDIT', user) %}
+                    <a href="{{ path('admin_user_edit', {id: user.id}) }}">Editar</a>
+                    {% if user.id != app.user.id %}
+                    <form method="post" action="{{ path('admin_user_toggle', {id: user.id}) }}" style="display:inline">
+                        <input type="hidden" name="_token" value="{{ csrf_token('toggle-user-' ~ user.id) }}">
+                        <button type="submit" class="secondary">{{ user.active ? 'Desativar' : 'Reativar' }}</button>
+                    </form>
+                    {% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% endif %}
+</div>
+{% endblock %}

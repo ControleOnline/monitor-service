@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../schema.json
+# Forms use session-backed CSRF tokens (one token id per form).
+framework:
+    form:
+        csrf_protection: true

@@ -1,0 +1,23 @@
+{% set route = app.request.attributes.get('_route') ?? '' %}
+<a href="{{ path('admin_dashboard') }}" class="{{ route == 'admin_dashboard' ? 'active' }}">Início</a>
+{% if is_granted('COMPANY_ADMINISTER') %}
+    <a href="{{ path('admin_company_index') }}" class="{{ route starts with 'admin_company' ? 'active' }}">Empresas</a>
+{% endif %}
+{% if is_granted('ROLE_COMPANY_ADMIN') %}
+    <a href="{{ path('admin_user_index') }}" class="{{ route starts with 'admin_user' ? 'active' }}">Usuários</a>
+{% endif %}
+{% if not app.user.superAdmin %}
+    <a href="{{ path('admin_service_index', {id: app.user.company.id}) }}" class="{{ route starts with 'admin_service' ? 'active' }}">Serviços</a>
+{% endif %}
+{% if not app.user.superAdmin and is_granted('COMPANY_MANAGE', app.user.company) %}
+    <a href="{{ path('admin_client_settings', {id: app.user.company.id}) }}" class="{{ route starts with 'admin_client' ? 'active' }}">Configurações</a>
+{% endif %}
+{% if is_granted('ROLE_SUPER_ADMIN') %}
+    <a href="{{ path('admin_settings') }}" class="{{ route starts with 'admin_settings' ? 'active' }}">Configurações</a>
+{% endif %}
+<a href="{{ path('home') }}">API</a>
+<span class="muted">{{ app.user.name }}</span>
+<form method="post" action="{{ path('logout') }}" style="display:inline">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+    <button class="linkbtn" type="submit">Sair</button>
+</form>

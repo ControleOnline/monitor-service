@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+
+# This file is the entry point to configure your own services.
+# Files in the packages/ subdirectory configure your dependencies.
+# See also https://symfony.com/doc/current/service_container/import.html
+
+# Put parameters here that don't need to change on each machine where the app is deployed
+# https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
+parameters:
+    monitor.default_data_dir: '%kernel.project_dir%/var/monitor'
+
+services:
+    # default configuration for services in *this* file
+    _defaults:
+        autowire: true      # Automatically injects dependencies in your services.
+        autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
+
+    # makes classes in src/ available to be used as services
+    # this creates a service per class whose id is the fully-qualified class name
+    App\:
+        resource: '../src/'
+
+    # add more service definitions when explicit configuration is needed
+    # please note that last definitions always *replace* previous ones
+
+    # Persistent disk cache, outside var/cache so "cache:clear" on deploy does not wipe it.
+    monitor.disk_cache:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: 'monitor'
+            $defaultLifetime: 0
+            $directory: '%kernel.project_dir%/var/monitor/cache'
+
+    # Lock against simultaneous /monitor/run calls (flock files, works on shared hosting).
+    monitor.lock_factory:
+        class: Symfony\Component\Lock\LockFactory
+        factory: ['App\Monitor\LockFactoryBuilder', 'create']
+        arguments: ['%kernel.project_dir%/var/monitor/lock']
+
+    # Alert rate limiter state (Symfony RateLimiter), on disk.
+    monitor.ratelimit_cache:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: 'ratelimit'
+            $defaultLifetime: 0
+            $directory: '%kernel.project_dir%/var/monitor/ratelimit'
+
+    # Alerts, AI webhooks and Paperclip issues run right after the checks of /monitor/run.
+    App\Monitor\RunCycle:
+        calls:
+            - afterChecks: ['@App\Alert\AlertDispatcher']
+            - afterChecks: ['@App\Paperclip\IncidentReporter']
+
+    # Guzzle handler used by the checker, the Telegram sender and the AI webhook (replaced by a fake in tests).
+    monitor.http_handler:
+        class: GuzzleHttp\HandlerStack
+        factory: ['GuzzleHttp\HandlerStack', 'create']
+
+when@test:
+    services:
+        App\ClientDatabase\ClientConnectionFactory:
+            class: App\Tests\Support\FakeClientConnectionFactory
+            autowire: true
+        monitor.http_handler:
+            class: App\Tests\Support\FakeHttpHandler
+            public: true
+        App\Alert\Channel\WhatsAppGateway:
+            class: App\Tests\Support\FakeWhatsAppGateway

@@ -1,0 +1,12 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ is_new ? 'Novo' : 'Editar' }} · {{ label }}{% endblock %}
+{% block body %}
+<div class="card narrow" style="max-width:600px">
+    <h1>{{ is_new ? 'Novo item' : 'Editar' }}: {{ label }} · {{ company.name }}</h1>
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+        {{ form_rest(form) }}
+        <p><button type="submit">Salvar</button> <a class="btn secondary" href="{{ path('admin_client_settings', {id: company.id}) }}">Cancelar</a></p>
+    {{ form_end(form) }}
+</div>
+{% endblock %}

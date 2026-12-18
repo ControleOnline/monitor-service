@@ -1,0 +1,85 @@
+name: Deploy monitor (SSH)
+
+# Manual only: c3po/r2d2 are served by api-monitor and app-monitor, which replaced this service there (#56).
+# A push to master must not publish it or smoke-test their host.
+# The runner only connects: the server checks out the release in place (scripts/deploy.sh, run there as the
+# app user), so .env.local and var/ are never touched. Secret registered by the owner, never in code:
+#   C3PO_SSH_KEY   ed25519 private key whose public half is in ~monitor/.ssh/authorized_keys
+# Optional repository variables (defaults below): C3PO_SSH_HOST, C3PO_SSH_USER, C3PO_APP_DIR, C3PO_HOSTNAME,
+# C3PO_SSH_KNOWN_HOSTS (pinned host key line).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit, tag or branch to publish (empty: the commit of this run)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-c3po
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy c3po
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SSH_KEY: ${{ secrets.C3PO_SSH_KEY }}
+      SSH_HOST: ${{ vars.C3PO_SSH_HOST || 'dd.controleonline.com' }}
+      SSH_USER: ${{ vars.C3PO_SSH_USER || 'monitor' }}
+      APP_DIR: ${{ vars.C3PO_APP_DIR || '/home/monitor/c3po' }}
+      # Virtual host checked after the deploy (r2d2.controleonline.com is the same app under another name).
+      APP_HOSTNAME: ${{ vars.C3PO_HOSTNAME || 'c3po.controleonline.com' }}
+      KNOWN_HOSTS: ${{ vars.C3PO_SSH_KNOWN_HOSTS || 'dd.controleonline.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPXJC5iqAcA9HbnsbcpwaXAvcRG3AcfaMk0dd3krUHb+' }}
+      REF: ${{ inputs.ref || github.sha }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ -z "$SSH_KEY" ]; then
+            echo "::warning::Secret C3PO_SSH_KEY is not set: nothing deployed. See the Deploy page of the wiki."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.run == 'true'
+
+      - name: SSH key
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy on the server
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          # REF goes into a remote command line: only plain sha/tag/branch characters.
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::invalid ref"; exit 1; }
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            "APP_DIR='$APP_DIR' bash -s -- '$REF'" < scripts/deploy.sh
+
+      - name: Smoke test /health
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          # Through the server's own nginx, so it does not depend on public DNS. Port 80 only redirects (certbot):
+          # HTTPS on loopback, without certificate check (the vhost certificate may name the other hostname).
+          body=$(ssh -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+            "curl -fsSk --max-time 20 --resolve '$APP_HOSTNAME:443:127.0.0.1' 'https://$APP_HOSTNAME/health'")
+          echo "$body"
+          expected=$(ssh -o BatchMode=yes "$SSH_USER@$SSH_HOST" "tr -d '[:space:]' < '$APP_DIR/VERSION'")
+          echo "$body" | grep -q '"status":"ok"' && echo "$body" | grep -q "\"version\":\"$expected\"" || {
+            echo "::error::/health on $APP_HOSTNAME did not answer ok with version $expected"
+            exit 1
+          }
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
