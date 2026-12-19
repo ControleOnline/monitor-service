@@ -184,6 +184,44 @@ final class PaperclipTest extends WebTestCase
         self::assertSelectorTextContains('.flash.success', 'Conexão OK: 2 empresa(s)');
     }
 
+    public function testEscalationOnceAndRecoveryClosesTheIssue(): void
+    {
+        $this->configure();
+        FakeHttpHandler::$routes[self::BASE . '/api/issues/iss-1'] = FakeHttpHandler::json(['id' => 'iss-1', 'status' => 'done']);
+        $this->downConfirmed();
+        self::assertCount(1, $this->requestsTo(self::ISSUES_URL));
+
+        // Simulate the deadline passing without resolution: one escalation, no spam.
+        $store = static::getContainer()->get(JsonFileStore::class);
+        $incidents = $this->incidents();
+        $incidents['acme/site']['opened_at'] -= 7200;
+        $store->write('paperclip', 'incidents', $incidents);
+
+        $this->makeDue();
+        $summary = $this->runMonitor();
+        self::assertSame(1, $summary['paperclip']['escalated']);
+        $comments = $this->requestsTo(self::COMMENTS_URL);
+        self::assertCount(1, $comments);
+        self::assertStringContainsString('Escalação do C3PO', json_decode($comments[0]['body'], true)['body']);
+
+        $this->makeDue();
+        $summary = $this->runMonitor();
+        self::assertSame(0, $summary['paperclip']['escalated']);
+        self::assertCount(1, $this->requestsTo(self::COMMENTS_URL));
+        self::assertCount(1, $this->requestsTo(self::ISSUES_URL));
+
+        // Recovery: report comment with the outage period, then the issue is closed.
+        FakeHttpHandler::$routes[self::SITE_URL] = new Response(200);
+        $this->makeDue();
+        $summary = $this->runMonitor();
+        self::assertSame(1, $summary['paperclip']['commented']);
+        self::assertSame(1, $summary['paperclip']['closed']);
+        $patches = array_values(array_filter(FakeHttpHandler::$requests, static fn ($r) => self::BASE . '/api/issues/iss-1' === $r['url'] && 'PATCH' === $r['method']));
+        self::assertCount(1, $patches);
+        self::assertSame('done', json_decode($patches[0]['body'], true)['status']);
+        self::assertSame([], $this->incidents());
+    }
+
     private function configure(bool $enabled = true): void
     {
         $settings = (new PaperclipSettings())->setBaseUrl(self::BASE)

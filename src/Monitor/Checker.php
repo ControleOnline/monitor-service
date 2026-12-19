@@ -76,6 +76,10 @@ class Checker
         $ok = in_array($status, $target->expectedStatus, true);
         $error = $ok ? null : 'unexpected HTTP ' . $status;
 
+        if (null !== $target->webhookMaxAgeSeconds) {
+            return $this->evaluateWebhook($target, $response, $ms, $status);
+        }
+
         if (!$target->contract || 'HEAD' === $target->method) {
             return new CheckResult($ok, $status, $ms, $error);
         }
@@ -93,6 +97,40 @@ class Checker
         }
 
         return new CheckResult($ok, $status, $ms, $ok ? null : $error, true, $report['status'], $report['metrics']);
+    }
+
+    /**
+     * Webhook receipt check: the health endpoint reports the last authenticated
+     * webhook received. Absence beyond the threshold is DOWN even when the
+     * endpoint itself answers (HTTP 503 from the endpoint also counts).
+     */
+    private function evaluateWebhook(Target $target, ResponseInterface $response, int $ms, int $status): CheckResult
+    {
+        $data = json_decode((string) $response->getBody(), true);
+        $age = is_array($data) && is_numeric($data['age_seconds'] ?? null) ? (int) $data['age_seconds'] : null;
+        $metrics = is_array($data) ? array_filter([
+            'integration' => $data['integration'] ?? null,
+            'event_type' => $data['event_type'] ?? null,
+            'last_received_at' => $data['last_received_at'] ?? null,
+            'age_seconds' => $age,
+            'max_age_seconds' => $target->webhookMaxAgeSeconds,
+        ], static fn ($v) => null !== $v) : null;
+
+        if (200 !== $status) {
+            $error = null === $age
+                ? 'nenhum webhook recebido ainda (HTTP ' . $status . ')'
+                : sprintf('webhook sem recebimento há %ds (limiar %ds, HTTP %d)', $age, $target->webhookMaxAgeSeconds, $status);
+
+            return new CheckResult(false, $status, $ms, $error, true, 'down', $metrics);
+        }
+        if (null === $age) {
+            return new CheckResult(false, $status, $ms, 'health do webhook sem age_seconds', false, null, $metrics);
+        }
+        if ($age > $target->webhookMaxAgeSeconds) {
+            return new CheckResult(false, $status, $ms, sprintf('webhook sem recebimento há %ds (limiar %ds)', $age, $target->webhookMaxAgeSeconds), true, 'down', $metrics);
+        }
+
+        return new CheckResult(true, $status, $ms, null, true, 'ok', $metrics);
     }
 
     public static function describe(\Throwable $e): string
