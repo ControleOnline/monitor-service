@@ -74,6 +74,11 @@ class RunCycle
             foreach (array_keys($clients['clients']) as $slug) {
                 $lastChecks[$slug] = $this->states->lastChecks($slug);
             }
+            // Built-in targets (webhook receipt) may belong to a client slug with no
+            // admin config; schedule them from their own state all the same.
+            foreach ($targets as $target) {
+                $lastChecks[$target->client] ??= $this->states->lastChecks($target->client);
+            }
             $due = array_values(array_filter($targets, static fn (Target $t) => $now - ($lastChecks[$t->client][$t->id] ?? 0) >= $t->minInterval));
             usort($due, static fn (Target $a, Target $b) => ($lastChecks[$a->client][$a->id] ?? 0) <=> ($lastChecks[$b->client][$b->id] ?? 0));
 
@@ -97,7 +102,7 @@ class RunCycle
                 $byClient[$target->client]['targets'][$target->id] = $target;
             }
             foreach ($byClient as $slug => $group) {
-                $confirm = $clients['clients'][$slug]['alerts']['confirm_failures'];
+                $confirm = $clients['clients'][$slug]['alerts']['confirm_failures'] ?? 2;
                 array_push($transitions, ...$this->states->apply($slug, $group['targets'], $group['results'], $confirm, $now));
             }
             $this->pruneStale($clients['clients'], $targets, $now);

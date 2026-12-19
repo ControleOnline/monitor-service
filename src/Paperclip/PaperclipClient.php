@@ -106,6 +106,14 @@ class PaperclipClient
         return ['id' => (string) $issue['id'], 'identifier' => isset($issue['identifier']) ? (string) $issue['identifier'] : null];
     }
 
+    /** Closes an issue after recovery (best effort: the recovery comment is the report). */
+    public function closeIssue(string $baseUrl, string $key, string $issueId): void
+    {
+        $this->send('PATCH', $baseUrl, $key, '/api/issues/' . rawurlencode($issueId), [
+            'status' => 'done',
+        ]);
+    }
+
     /** Adds a comment; the client request id (UUID) keeps a retried comment from being posted twice. */
     public function comment(string $baseUrl, string $key, string $issueId, string $body, string $clientRequestId): void
     {

@@ -19,6 +19,8 @@ final class Target
         public readonly bool $contract = false,
         /** monitor_type of the tenancy/server (wordpress, api, app...), when the client database has it. */
         public readonly ?string $type = null,
+        /** Webhook receipt check: fail when the last received webhook is older than this (seconds). */
+        public readonly ?int $webhookMaxAgeSeconds = null,
     ) {
     }
 
@@ -39,6 +41,7 @@ final class Target
             'contract' => $this->contract,
             'min_interval' => $this->minInterval,
             'type' => $this->type,
+            'webhook_max_age_seconds' => $this->webhookMaxAgeSeconds,
         ];
     }
 }
