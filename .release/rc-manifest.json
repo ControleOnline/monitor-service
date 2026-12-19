@@ -1,12 +1,18 @@
 {
-  "version": "0.14.1",
+  "version": "0.15.0",
   "rc": 1,
-  "branch": "rc/0.14.1-rc.1",
-  "baseMaster": "8cd3249c2f19b607c5805ef5b3c8022fd225738a",
-  "tasks": [56],
+  "branch": "rc/0.15.0-rc.1",
+  "baseMaster": "8315fd6bceabe0be530f04c3f2bffe37c55f0915",
+  "baseTag": "v0.14.1",
+  "tasks": [
+    65
+  ],
   "taskRepository": "ControleOnline/monitor-service",
   "frozen": true,
   "repositories": {
-    "ControleOnline/monitor-service": "5e92f472f469dce500856224497d014690af84f6"
+    "ControleOnline/monitor-service": "d89aad8f738062c49d93fdedeee00b686f2ada1a"
+  },
+  "validation": {
+    "rc1": "C3PO monitora webhooks iFood/99 (limiar ausencia configuravel), task SysAdmin deduplicada, escalacao unica, relatorio recuperacao e fechamento (#65, integration#390). PR #66 mergeado em dev, phpunit+source-policy verdes."
   }
 }
